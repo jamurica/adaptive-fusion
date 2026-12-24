@@ -177,6 +177,7 @@ def _draw_parameters(parameters: dict[str, np.ndarray], settings: Elec2Settings)
                 label=name,
             )
         axis.axhline(neutral, color=MUTED, linewidth=1)
+        axis.margins(y=0.12)  # room for the word above the lines
         axis.set_xlim(settings.tuning_batch - 1, settings.test_batch)
         axis.set_ylabel(label, color=MUTED)
         _finish(axis, title, settings)
