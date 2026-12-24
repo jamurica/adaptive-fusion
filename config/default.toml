@@ -1,0 +1,11 @@
+# Default experiment settings, loaded by adaptive_fusion.config.load_config.
+
+# Seed for every random number generator used in an experiment.
+seed = 42
+
+# Number of observations predicted before the next possible weight update.
+batch_size = 50
+
+# Number of batches between a prediction and the arrival of its labels.
+# 0 means that labels arrive right after the batch has been predicted.
+label_delay = 0
