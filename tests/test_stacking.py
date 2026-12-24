@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 from helpers import BATCH_SIZE, make_stream, reverse_labels_from
 
+from adaptive_fusion import stacking
 from adaptive_fusion.config import Config
 from adaptive_fusion.correction import NoCorrection, PlattCorrection, fit_platt
 from adaptive_fusion.fusion import combine
@@ -108,6 +109,14 @@ def test_extreme_probabilities_give_finite_predictions(inputs):
     stream = Stream(P=P, y=rng.integers(0, 2, 40), X=np.zeros((40, 1)))
     result, _ = run_stacking(stream, inputs, correction=PlattCorrection(3), C=100)
     assert np.all((result.fused >= 0) & (result.fused <= 1))
+
+
+def test_a_fit_that_stops_too_early_is_reported(monkeypatch):
+    _, method = run_stacking(make_stream())
+    assert method.converged
+    monkeypatch.setattr(stacking, "MAX_ITERATIONS", 1)
+    _, method = run_stacking(make_stream())
+    assert not method.converged
 
 
 @pytest.mark.parametrize(

@@ -50,6 +50,8 @@ class WeightingMethod(ABC):
     # False for a method that does not predict with a weighted mean of the models. Its weights have
     # no meaning then, so their movement is not reported.
     has_weights = True
+    # False if a calculation inside the method stopped before it reached its solution.
+    converged = True
 
     def combine(self, P: np.ndarray, weights: np.ndarray) -> np.ndarray:
         """Return the combined probability of every row, before the correction.

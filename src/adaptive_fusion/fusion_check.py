@@ -111,6 +111,7 @@ class MethodRun:
     errors: np.ndarray  # mean excess error of every batch
     weights: np.ndarray | None = None  # weights used in every batch, None if there are none
     parameters: np.ndarray | None = None  # a and d of every fit of the correction
+    converged: bool = True  # False if a fit inside the method did not reach its solution
 
 
 def evaluate_seed(
@@ -143,7 +144,8 @@ def _evaluate_scenario(data, models, settings: Settings, fusion: FusionSettings,
         result = run(stream, method, correction, settings.config)
         fitted = np.array(correction.fitted) if isinstance(correction, PlattCorrection) else None
         weights = result.weights if method.has_weights else None
-        runs[key] = MethodRun(batch_errors(result.corrected), weights, fitted)
+        errors = batch_errors(result.corrected)
+        runs[key] = MethodRun(errors, weights, fitted, method.converged)
     share = past_class_share(stream, models.y_training, settings.config)
     runs[Key(WITHOUT, SHARE)] = MethodRun(batch_errors(share))
     return runs
