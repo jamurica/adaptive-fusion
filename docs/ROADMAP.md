@@ -8,13 +8,13 @@ Podane terminy są propozycjami. Ostateczny termin złożenia pracy to koniec cz
 
 | Etap | Zakres | Proponowany termin | Status |
 |---:|---|---|---|
-| 0 | Repozytorium i roadmapa | 10.01.2027 | w toku |
+| 0 | Repozytorium i roadmapa | 10.01.2027 | zakończony |
 | 1 | Decyzje i sprawdzenie nowości rozwiązania | 17.01.2027 | w dyskusji |
-| 2 | Definicje D, Q, U, reguła lambda i protokół oceny | 31.01.2027 | w dyskusji |
-| 3 | Szkielet kodu i dane syntetyczne | 14.02.2027 | nierozpoczęty |
+| 2 | Definicje D, Q, U, bramka i protokół oceny | 31.01.2027 | w dyskusji (jest wersja robocza) |
+| 3 | Szkielet kodu i dane syntetyczne | 14.02.2027 | w toku (szkielet gotowy, brak danych syntetycznych) |
 | 4 | Modele bazowe i prosta fuzja | 28.02.2027 | nierozpoczęty |
 | 5 | Rozdział teoretyczny, pierwsza wersja | 7.03.2027 | nierozpoczęty |
-| 6 | Mechanizm autorski: sygnały, sterowanie lambdą, ablacje na danych syntetycznych | 21.03.2027 | nierozpoczęty |
+| 6 | Mechanizm autorski: sygnały, bramka, ablacje na danych syntetycznych | 21.03.2027 | nierozpoczęty |
 | 7 | Metody porównawcze | 4.04.2027 | nierozpoczęty |
 | 8 | Rozdział o metodzie | 11.04.2027 | nierozpoczęty |
 | 9 | Dane rzeczywiste: najpierw Elec2 i NBA; Bank Marketing i BAF opcjonalnie* | 18.04.2027 | nierozpoczęty |
@@ -27,9 +27,11 @@ Podane terminy są propozycjami. Ostateczny termin złożenia pracy to koniec cz
 
 ## Oznaczenia
 
-- **D**: siła zmian rozkładu cech.
-- **Q**: dowody na zmianę jakości lub względnej przydatności modeli.
-- **U**: niepewność oszacowań.
-- **lambda**: siła regularyzacji, czyli hamowania zmian wag modeli.
+- **Q**: wielkość zysku, czyli o ile proponowane wagi zmniejszyłyby błąd na nowych danych.
+- **U**: niepewność tego zysku.
+- **D**: zmiana danych widziana przez modele, mierzona na ich predykcjach.
+- **Bramka**: reguła, która na podstawie Q, U i D ustala, jak daleko przesunąć wagi w stronę
+  propozycji. Zastępuje wcześniejszą regułę lambda.
 
-Dokładne definicje sygnałów i reguły lambda nie są jeszcze ustalone; są przedmiotem etapu 2.
+Wersja robocza definicji jest w [opisie metody](METHOD.md). Nie została jeszcze potwierdzona przez
+promotorkę ani zaimplementowana.

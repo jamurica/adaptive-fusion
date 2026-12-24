@@ -5,8 +5,18 @@ klasyfikatorów binarnych i dostosowuje ich wagi, gdy dane zmieniają się w cza
 
 ## Status
 
-**Tylko konfiguracja, nic nie zaimplementowano.** Repozytorium zawiera pusty pakiet Pythona
-i jeden test sprawdzający, czy instalacja działa. Nie ma jeszcze algorytmu, danych ani wyników.
+**Gotowa jest rama do oceny metod, właściwego algorytmu jeszcze nie ma.**
+
+| Element | Stan |
+|---|---|
+| Pętla czasowa: najpierw predykcja, potem etykiety, na końcu zmiana wag | zaimplementowana i przetestowana |
+| Testy, że predykcja nie korzysta z etykiet z przyszłości | zaimplementowane |
+| Równe wagi, brak korekty kalibracji (punkty odniesienia) | zaimplementowane |
+| Brier Score i miara zmienności wag | zaimplementowane |
+| Algorytm adaptacyjny z bramką i korekta kalibracji | tylko [opis](docs/METHOD.md), wersja robocza |
+| Dane, modele bazowe, metody porównawcze | brak |
+| Wyniki eksperymentów | brak |
+
 Kolejne etapy opisuje [roadmapa](docs/ROADMAP.md).
 
 ## Wymagania
@@ -55,12 +65,44 @@ Sprawdzenie błędów i formatowania kodu:
 .venv\Scripts\python -m ruff format --check .
 ```
 
+## Przykład użycia
+
+Dwa modele, dwie obserwacje i równe wagi. Zapisz kod w pliku, np. `przyklad.py`, w głównym katalogu
+projektu i uruchom poleceniem `.venv\Scripts\python przyklad.py`:
+
+```python
+from adaptive_fusion.config import load_config
+from adaptive_fusion.correction import NoCorrection
+from adaptive_fusion.fusion import EqualWeights
+from adaptive_fusion.metrics import brier_score
+from adaptive_fusion.prequential import run
+from adaptive_fusion.stream import Stream
+
+stream = Stream(
+    P=[[0.8, 0.4], [0.2, 0.6]],  # wiersz: obserwacja, kolumna: model
+    y=[1, 0],  # etykiety
+    X=[[0.0], [0.0]],  # cechy
+)
+result = run(stream, EqualWeights(), NoCorrection(), load_config("config/default.toml"))
+
+print(result.corrected)  # [0.6 0.4]
+print(round(brier_score(result.corrected, stream.y), 4))  # 0.16
+```
+
 ## Struktura
 
 | Ścieżka | Zawartość |
 |---|---|
-| `src/adaptive_fusion/` | kod pakietu |
+| `src/adaptive_fusion/config.py` | wczytanie i sprawdzenie ustawień |
+| `src/adaptive_fusion/stream.py` | dane w kolejności czasowej i podział na paczki |
+| `src/adaptive_fusion/history.py` | to, co metoda może zobaczyć; pilnuje nieujawnionych etykiet |
+| `src/adaptive_fusion/fusion.py` | łączenie modeli, interfejs metody ważenia, równe wagi |
+| `src/adaptive_fusion/correction.py` | interfejs korekty kalibracji, brak korekty |
+| `src/adaptive_fusion/prequential.py` | pętla czasowa |
+| `src/adaptive_fusion/metrics.py` | Brier Score i zmienność wag |
+| `config/default.toml` | domyślne ustawienia eksperymentu |
 | `tests/` | testy |
+| `docs/METHOD.md` | opis metody, wersja robocza |
 | `docs/ROADMAP.md` | etapy projektu |
 | `pyproject.toml` | wersja Pythona, zależności i ustawienia narzędzi |
 
