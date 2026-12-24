@@ -15,7 +15,6 @@ import warnings
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from functools import partial
-from itertools import combinations
 from pathlib import Path
 
 import numpy as np
@@ -46,6 +45,7 @@ from adaptive_fusion.correction import NoCorrection
 from adaptive_fusion.fusion import EqualWeights
 from adaptive_fusion.metrics import excess_error
 from adaptive_fusion.prequential import run
+from adaptive_fusion.simplex import minimise_on_simplex
 from adaptive_fusion.split import split_periods
 from adaptive_fusion.synthetic import SCENARIOS, generate
 
@@ -115,32 +115,10 @@ def best_fixed_weights(R: np.ndarray) -> tuple[np.ndarray, float]:
 
     R = E'E / n, where column j of E holds the errors p_hat_j - p. The errors use the true p of the
     same rows, so the result is a lower limit for fixed weights and not a fusion method.
-
-    The models with a positive weight in the solution form one of the non-empty subsets of models.
-    For every subset the minimum with sum 1 and without the sign condition solves linear equations:
-    2Rw + mu = 0 for each model and sum(w) = 1. The best solution without negative weights is exact.
     """
     R = np.asarray(R, dtype=float)
-    n_models = len(R)
-    # The scale of R does not affect the weights. Values near 1 make the equations more accurate.
-    scaled = R / (np.trace(R) or 1.0)
-    best_weights, best_error = None, np.inf
-    for size in range(1, n_models + 1):
-        for subset in combinations(range(n_models), size):
-            equations = np.ones((size + 1, size + 1))
-            equations[:size, :size] = 2 * scaled[np.ix_(subset, subset)]
-            equations[size, size] = 0
-            # lstsq also works when two models are identical and the equations have many solutions.
-            # A solution without negative weights is then found in a smaller subset.
-            solution = np.linalg.lstsq(equations, np.eye(size + 1)[size], rcond=None)[0][:size]
-            if np.any(solution < 0):
-                continue
-            weights = np.zeros(n_models)
-            weights[list(subset)] = solution / solution.sum()  # removes rounding errors
-            error = float(weights @ R @ weights)
-            if error < best_error:
-                best_weights, best_error = weights, error
-    return best_weights, best_error
+    weights = minimise_on_simplex(R)
+    return weights, float(weights @ R @ weights)
 
 
 # --- Calculations for one seed ---
