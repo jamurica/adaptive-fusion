@@ -62,9 +62,9 @@ def save_figures(config_path: Path = CONFIG_PATH, output_dir: Path = OUTPUT_DIR)
     # All figures share the same scales. Otherwise ordinary noise could look like a change.
     means = [values for s in summaries.values() for values in (s.mean_x1, s.mean_x5)]
     limits = (
-        _with_margin(np.min(means), np.max(means)),
+        with_margin(np.min(means), np.max(means)),
         (0.0, 1.0),
-        _with_margin(0.0, max(s.relation_change.max() for s in summaries.values())),
+        with_margin(0.0, max(s.relation_change.max() for s in summaries.values())),
     )
 
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -75,7 +75,7 @@ def save_figures(config_path: Path = CONFIG_PATH, output_dir: Path = OUTPUT_DIR)
     return paths
 
 
-def _with_margin(low: float, high: float) -> tuple[float, float]:
+def with_margin(low: float, high: float) -> tuple[float, float]:
     # The fallback keeps the axis valid when all values are equal, e.g. for zero strength.
     margin = 0.06 * (high - low) or 0.01
     return low - margin, high + margin
@@ -106,14 +106,9 @@ def _draw(scenario: str, summary: BatchSummary, settings: SyntheticSettings, lim
         axis.set_title(title, loc="left", color=INK, fontsize=11)
         axis.set_ylabel(label, color=MUTED)
         axis.set_ylim(limit)
-        axis.yaxis.set_major_formatter(lambda value, _: f"{value:g}".replace(".", ","))
         axis.set_xlim(-1, settings.n_batches)
-        axis.grid(color=GRID, linewidth=0.8)
-        axis.set_axisbelow(True)
-        axis.tick_params(colors=MUTED)
-        axis.spines[["top", "right"]].set_visible(False)
-        axis.spines[["left", "bottom"]].set_color(MUTED)
-        _mark_change(axis, scenario, settings)
+        style_axis(axis)
+        mark_change(axis, scenario, settings)
 
     axes[2].set_xlabel("numer paczki (liczony od 0)", color=MUTED)
     handles, labels = axes[0].get_legend_handles_labels()
@@ -121,7 +116,17 @@ def _draw(scenario: str, summary: BatchSummary, settings: SyntheticSettings, lim
     return figure
 
 
-def _mark_change(axis, scenario: str, settings: SyntheticSettings) -> None:
+def style_axis(axis) -> None:
+    """Apply the look shared by all figures, with a decimal comma on the vertical axis."""
+    axis.yaxis.set_major_formatter(lambda value, _: f"{value:g}".replace(".", ","))
+    axis.grid(color=GRID, linewidth=0.8)
+    axis.set_axisbelow(True)
+    axis.tick_params(colors=MUTED)
+    axis.spines[["top", "right"]].set_visible(False)
+    axis.spines[["left", "bottom"]].set_color(MUTED)
+
+
+def mark_change(axis, scenario: str, settings: SyntheticSettings) -> None:
     """Mark the change half a step before the first changed batch, so between two points."""
     if scenario == "no_drift":
         return
