@@ -76,9 +76,10 @@ z okresem referencyjnym:
 
 $$D = \text{clip}\left(\frac{\overline{KS} - \kappa_0}{\kappa_1 - \kappa_0},\ 0,\ 1\right)$$
 
-$\overline{KS}$ to średnia po modelach. $\kappa_0$ to 95. percentyl tej samej statystyki w kolejnych oknach
-okresu strojenia, a $\kappa_1 = 2\kappa_0$. D nie potrzebuje etykiet, ale nie wykrywa zmiany samego
-P(Y|X), czyli zależności etykiety od cech.
+$\overline{KS}$ to średnia po modelach. $\kappa_0$ to 95. percentyl tej samej statystyki w kolejnych oknach,
+a $\kappa_1 = 2\kappa_0$. Okres referencyjny i zakres paczek do wyznaczenia $\kappa_0$ podają
+[zasady strojenia](#progi-sygnału-d). D nie potrzebuje etykiet, ale nie wykrywa zmiany samego P(Y|X), czyli
+zależności etykiety od cech.
 
 ## 2. Propozycja: część szybka
 
@@ -110,6 +111,9 @@ v = \frac{\sum_m e^{-\ell_m}\, w_m}{\sum_m e^{-\ell_m}}$$
 
 Log Loss na nowej paczce jest liczony wagami $w_{m,prev}$, czyli **sprzed aktualizacji**. Nowe wagi $w_m$
 znają już etykiety tej paczki, więc ocena nimi byłaby nieuczciwa.
+
+**Stałe ustawienia wewnątrz bramki.** Propozycja używana przez bramkę ma zawsze okno 2 paczek i zapominanie
+0,95. Nie przejmuje ustawień dostrojonych dla osobnej metody porównawczej z kilkoma stałymi krokami.
 
 ## 3. Decyzja: bramka
 
@@ -145,7 +149,8 @@ przycinane do przedziału [0,001; 0,999].
 
 ## Wartości startowe
 
-Poniższe wartości są punktem wyjścia i **nie pochodzą z literatury**.
+Poniższe wartości dotyczą algorytmu z bramką, są punktem wyjścia i **nie pochodzą z literatury**. Sprawdzane
+wartości strojonych parametrów są w [siatkach](#siatki-po-12-ustawień).
 
 | Parametr | Wartość | Strojony |
 |---|---|---|
@@ -153,6 +158,7 @@ Poniższe wartości są punktem wyjścia i **nie pochodzą z literatury**.
 | okno dowodów | 1 paczka (do wyboru 1, 2 lub 4) | tak |
 | $b$ | 1 | nie |
 | kroki $\varepsilon_m$ | 2, 5, 15, 50% | nie |
+| zapominanie w propozycji | 0,95 | nie |
 | okno propozycji / D / korekty | 2 / 4 / 8 paczek | nie |
 
 ## Różnice względem pierwszej koncepcji
@@ -184,8 +190,9 @@ Koncepcja opisuje także zmiany hipotezy, protokołu oceny, scenariuszy i zbior�
 
 ## Dane syntetyczne
 
-**Status: zaimplementowane i przetestowane.** Założenie o zachowaniu modeli bazowych jest
-[potwierdzone na ziarnach rozwojowych](#sprawdzenie-czy-wagi-mają-na-co-reagować).
+**Status: zaimplementowane i przetestowane.** Na ziarnach rozwojowych potwierdzone są oba założenia
+o modelach bazowych: [zamiana miejsc](#sprawdzenie-czy-wagi-mają-na-co-reagować) i
+[uzupełnianie się](#sprawdzenie-czy-mieszanka-modeli-jest-lepsza-od-najlepszego-modelu).
 
 ### Intuicja
 
@@ -200,13 +207,17 @@ może go zobaczyć.
 ### Wzory
 
 Każdy wiersz ma pięć niezależnych cech $x_1, \dots, x_5$ z rozkładu $N(0, 1)$. $\sigma$ to funkcja
-logistyczna, a $k$ to siła zmiany (`concept_strength`):
+logistyczna, a $k$ to siła zmiany (`concept_strength`, a w `concept_partial` osobne `partial_strength`):
 
 $$p_{stare} = \sigma(x_1 + x_2 + x_3 x_4), \qquad
 p_{nowe} = \sigma(x_1 + x_2 + (1 - 2k)\, x_3 x_4), \qquad y \sim \text{Bernoulli}(p)$$
 
 Przy $k = 0$ nic się nie zmienia, przy $k = 0{,}5$ iloczyn $x_3 x_4$ znika całkowicie, a przy $k = 1$
-wraca z odwrotnym znakiem.
+wraca z odwrotnym znakiem. W `concept_partial` $k = 0{,}3$, więc iloczyn zostaje, ale z mnożnikiem
+$1 - 2 \cdot 0{,}3 = 0{,}4$.
+
+**Przykład.** Dla $x = (1, 0, 1, 1, 0)$ stare $p = \sigma(2) \approx 0{,}8808$. Po zmianie częściowej
+$p = \sigma(1 + 0{,}4) \approx 0{,}8022$, a gdy iloczyn znika, $p = \sigma(1) \approx 0{,}7311$.
 
 Cecha $x_5$ nie wpływa na etykietę i nigdy nie jest przekazywana modelom bazowym. Modele dostają cechy
 $x_1, \dots, x_4$.
@@ -246,11 +257,14 @@ Paczki są liczone od 0. Zmiana zaczyna się w pierwszym wierszu paczki `change_
 | `concept_gradual` | P(Y\|X), stopniowo | P(X), udział klasy 1 | brak |
 | `both` | średnia $x_1$ i P(Y\|X), jednocześnie | pozostałe cechy | rośnie udział klasy 1 |
 | `class_share` | udział klasy 1 | P(X\|Y) | zmieniają się też P(X) i P(Y\|X) |
+| `concept_partial` | P(Y\|X), od razu, ale słabiej niż w `concept_sudden` | P(X), udział klasy 1 | brak |
 
 - W `data_drift` przy domyślnych ustawieniach udział klasy 1 rośnie do około 0,73. To konsekwencja: większe
   $x_1$ oznacza większe $p$, choć zależność etykiety od cech jest ta sama.
 - W `class_share` średnia $x_1$ spada do około -0,2, bo wiersze klasy 1, których jest teraz mniej, mają
   przeciętnie większe $x_1$.
+- `concept_sudden` sprawdza **przełączanie się** między modelami, bo po zmianie jeden jest po prostu najlepszy.
+  `concept_partial` sprawdza **łączenie** modeli, bo po zmianie żaden pojedynczy nie wystarcza.
 
 Dla tego samego ziarna wszystkie scenariusze mają identyczne wiersze przed zmianą. Różnice między
 scenariuszami wynikają więc ze zmiany, a nie z innego losowania. Cechy, etykiety i losowanie
@@ -267,6 +281,7 @@ Wartości **nie pochodzą z literatury**.
 | `gradual_batches` | 20 | długość zmiany stopniowej w paczkach |
 | `data_shift` | 1,5 | przesunięcie średniej cechy |
 | `concept_strength` | 0,5 | siła zmiany relacji |
+| `partial_strength` | 0,3 | siła zmiany relacji w `concept_partial` |
 | `class_share_after` | 0,2 | udział klasy 1 po zmianie |
 
 Modele bazowe uczą się na pierwszych 40% paczek, czyli przed każdą zmianą, a test obejmuje ostatnie 40%.
@@ -278,6 +293,10 @@ Regresja logistyczna korzystająca z samych cech nie może odtworzyć iloczynu $
 mogą się go nauczyć. **Założyliśmy**, że gdy iloczyn zniknie, modele zamienią się miejscami pod względem
 błędu, więc wagi będą miały na co reagować. Wynik jest w części
 [Sprawdzenie: czy wagi mają na co reagować](#sprawdzenie-czy-wagi-mają-na-co-reagować).
+
+**Założyliśmy też**, że gdy iloczyn tylko osłabnie, LR będzie go pomijać, a pozostałe modele przeceniać.
+Mieszanka powinna wtedy trafiać pomiędzy. Wynik jest w części
+[Sprawdzenie: czy mieszanka modeli jest lepsza od najlepszego modelu](#sprawdzenie-czy-mieszanka-modeli-jest-lepsza-od-najlepszego-modelu).
 
 ### Nadwyżka błędu
 
@@ -313,8 +332,11 @@ do testu.
 | Okres | Udział paczek | Paczki przy 200 | Do czego służy |
 |---|---|---|---|
 | uczenie | pierwsze 40% | 0-79 | uczenie modeli bazowych, potem modele są zamrożone |
-| strojenie | następne 20% | 80-119 | dobór parametrów metod fuzji |
+| strojenie | następne 20% | 80-119 | rozgrzewka metod fuzji; w danych rzeczywistych także dobór parametrów |
 | test | ostatnie 40% | 120-199 | ocena; w danych rzeczywistych używany raz, na samym końcu |
+
+W danych syntetycznych parametry są dobierane na paczkach 120-199, ale tylko na ziarnach rozwojowych. Końcowa
+ocena używa innych ziaren. Szczegóły są w [zasadach strojenia](#zasady-strojenia).
 
 Strumień (`Stream`) zaczyna się po okresie uczenia, więc numeruje paczki od nowa: paczka 150 pełnych danych
 to paczka 70 strumienia.
@@ -382,6 +404,8 @@ rozszerzaliśmy. Żadne uczenie nie zostało przerwane limitem iteracji.
 Kryterium było ustalone przed obliczeniami: w `concept_sudden`, `concept_gradual` i `both` średnio najlepszy
 model po zmianie musi być inny niż przed nią, i musi się to zdarzyć w co najmniej 8 z 10 ziaren.
 
+Scenariusz `concept_partial` dodaliśmy później. Nie należy do tego kryterium, a w tabeli jest dla porównania.
+
 Średnia nadwyżka błędu pomnożona przez 1000 (mniej znaczy lepiej). „Przed” to paczki 80-149, „po” to paczki
 150-199, a w `concept_gradual` 170-199, czyli po zakończeniu przejścia. Przed zmianą wszystkie scenariusze
 mają te same dane, więc wiersz „przed” jest wspólny.
@@ -396,29 +420,84 @@ mają te same dane, więc wiersz „przed” jest wspólny.
 | `concept_gradual` | 1,06 | 18,80 | 25,59 | 20,26 | 11,00 | LR | 10 z 10 |
 | `both` | 0,93 | 17,94 | 24,71 | 14,98 | 9,52 | LR | 10 z 10 |
 | `class_share` | 77,80 | 65,51 | 60,33 | 54,10 | 58,94 | MLP | 0 z 10 |
+| `concept_partial` | 6,28 | 11,19 | 12,26 | 6,12 | 3,53 | MLP | 4 z 10 |
 
 - **Gdy iloczyn znika**, LR przechodzi z ostatniego miejsca na pierwsze. Pozostałe modele nadal przewidują
   z iloczynem, którego już nie ma, więc tracą.
 - **W `class_share`** kolejność modeli się nie zmienia, ale wszystkie zawyżają prawdopodobieństwo, bo znają
   stary udział klas. Wagi nie usuną wspólnego błędu. To zadanie dla korekty kalibracji.
-- **Równe wagi** nie są tu najlepsze ani przed zmianą, ani po niej. W tych danych jeden model wyraźnie
-  przeważa nad resztą.
+- **Równe wagi** nie są najlepsze ani przed zmianą, ani po niej, z wyjątkiem `concept_partial`. W pozostałych
+  scenariuszach zawsze jest pojedynczy model o mniejszym błędzie.
+- **W `concept_partial`** LR i MLP mają po zmianie prawie równy błąd, a równe wagi są lepsze od obu. To, który
+  z tych dwóch modeli jest najlepszy, zależy od ziarna.
 
 **Co z tego nie wynika.** Zmiana jest celowo silna i wyraźna, a w danych rzeczywistych różnice mogą być dużo
 mniejsze. Wynik mówi tylko, że wagi mają na co reagować. Nie mówi, że zaplanowany algorytm zareaguje dobrze.
+
+### Sprawdzenie: czy mieszanka modeli jest lepsza od najlepszego modelu
+
+**Wynik: potwierdzone na ziarnach rozwojowych 1000-1009, w 10 z 10 ziaren.**
+
+Kryterium było ustalone przed obliczeniami: po zmianie w `concept_partial` najlepsze stałe wagi mają mieć mniej
+niż połowę nadwyżki błędu najlepszego pojedynczego modelu, średnio i w co najmniej 8 z 10 ziaren. Średnio
+najlepszy model to ten o najniższym średnim błędzie, a w pojedynczym ziarnie najlepszy model tego ziarna.
+
+**Najlepsze stałe wagi** to jeden zestaw wag dla całego okresu, który minimalizuje nadwyżkę błędu. $E$ to
+macierz błędów $\hat p_j - p$ (wiersz: obserwacja, kolumna: model), a $n$ to liczba wierszy:
+
+$$\min_w\ w^\top R\, w, \qquad R = \frac{E^\top E}{n}, \qquad w_j \ge 0, \quad \sum_j w_j = 1$$
+
+Modele z dodatnią wagą tworzą jeden z 15 niepustych podzbiorów czterech modeli. Dla każdego podzbioru minimum
+przy samym warunku sumy wynika z układu równań liniowych. Najlepsze z rozwiązań bez ujemnych wag jest więc
+wynikiem dokładnym, a nie przybliżeniem.
+
+**To nie jest metoda fuzji.** Te wagi korzystają z prawdziwego $p$ tych samych wierszy, na których są oceniane.
+Są dolną granicą: żadne stałe wagi nie dadzą w tym okresie mniejszej nadwyżki błędu. Wagi zmieniane w czasie mogą
+teoretycznie zejść niżej.
+
+Wagi i błędy policzono osobno dla każdego ziarna, a potem uśredniono. Błędy są pomnożone przez 1000, a iloraz to
+błąd najlepszych stałych wag podzielony przez błąd najlepszego modelu. Okresy są takie same jak wyżej.
+
+| Scenariusz | LR | RF | XGB | MLP | Błąd najlepszych stałych wag | Błąd najlepszego modelu | Iloraz | Ziarna z ilorazem < 0,5 |
+|---|---|---|---|---|---|---|---|---|
+| **przed zmianą**, wszystkie | 0,00 | 0,00 | 0,07 | 0,93 | 2,18 | 2,23 (MLP) | 0,98 | 0 z 10 |
+| **po:** `no_drift` | 0,00 | 0,00 | 0,07 | 0,93 | 2,20 | 2,24 (MLP) | 0,98 | 0 z 10 |
+| `unused_feature` | 0,00 | 0,00 | 0,07 | 0,93 | 2,20 | 2,24 (MLP) | 0,98 | 0 z 10 |
+| `data_drift` | 0,00 | 0,00 | 0,08 | 0,92 | 2,35 | 2,44 (MLP) | 0,97 | 0 z 10 |
+| `concept_sudden` | 1,00 | 0,00 | 0,00 | 0,00 | 1,05 | 1,05 (LR) | 1,00 | 0 z 10 |
+| `concept_gradual` | 1,00 | 0,00 | 0,00 | 0,00 | 1,06 | 1,06 (LR) | 1,00 | 0 z 10 |
+| `both` | 1,00 | 0,00 | 0,00 | 0,00 | 0,93 | 0,93 (LR) | 1,00 | 0 z 10 |
+| `class_share` | 0,00 | 0,00 | 0,12 | 0,88 | 53,94 | 54,10 (MLP) | 1,00 | 0 z 10 |
+| `concept_partial` | 0,49 | 0,00 | 0,03 | 0,48 | 1,42 | 6,12 (MLP) | 0,23 | 10 z 10 |
+
+W pojedynczych ziarnach iloraz w `concept_partial` wynosi od 0,15 do 0,32.
+
+**Skąd bierze się zysk.** LR w ogóle nie widzi iloczynu, a MLP nadal liczy go z pełną siłą. Prawdziwa relacja
+jest po zmianie pomiędzy, więc gdy iloczyn jest duży i dodatni, LR zwykle zaniża prawdopodobieństwo, a MLP je
+zawyża. Dla wag po połowie błąd mieszanki wynosi:
+
+$$\tfrac14 R_{LR,LR} + \tfrac14 R_{MLP,MLP} + \tfrac12 R_{LR,MLP}
+\approx \tfrac14 \cdot 6{,}28 + \tfrac14 \cdot 6{,}12 - \tfrac12 \cdot 3{,}32 \approx 1{,}44$$
+
+Ostatni składnik jest ujemny, bo błędy mają zwykle przeciwne znaki i częściowo się znoszą. Gdyby oba modele myliły
+się tak samo, mieszanka miałaby błąd około 6, czyli nic by nie dała.
+
+**Co z tego nie wynika.** W siedmiu pozostałych scenariuszach mieszanka daje najwyżej około 3% mniejszą nadwyżkę
+błędu niż najlepszy model. Wynik pokazuje, że w `concept_partial` jest co zyskać. Nie pokazuje, że algorytm, który
+nie zna $p$, ten zysk osiągnie.
 
 ### Zależność błędów modeli
 
 Korelacja błędów $\hat p - p$ między modelami, policzona osobno dla każdego ziarna i uśredniona:
 
-| Para modeli | Przed zmianą | Po: `concept_sudden` | Po: `both` | Po: `class_share` |
-|---|---|---|---|---|
-| LR i RF | 0,58 | 0,26 | 0,26 | 0,56 |
-| LR i XGB | 0,33 | 0,18 | 0,16 | 0,38 |
-| LR i MLP | 0,59 | 0,24 | 0,21 | 0,46 |
-| RF i XGB | 0,67 | 0,84 | 0,79 | 0,78 |
-| RF i MLP | 0,54 | 0,74 | 0,68 | 0,66 |
-| XGB i MLP | 0,37 | 0,84 | 0,78 | 0,73 |
+| Para modeli | Przed zmianą | Po: `concept_sudden` | Po: `both` | Po: `class_share` | Po: `concept_partial` |
+|---|---|---|---|---|---|
+| LR i RF | 0,58 | 0,26 | 0,26 | 0,56 | -0,02 |
+| LR i XGB | 0,33 | 0,18 | 0,16 | 0,38 | -0,36 |
+| LR i MLP | 0,59 | 0,24 | 0,21 | 0,46 | -0,57 |
+| RF i XGB | 0,67 | 0,84 | 0,79 | 0,78 | 0,67 |
+| RF i MLP | 0,54 | 0,74 | 0,68 | 0,66 | 0,42 |
+| XGB i MLP | 0,37 | 0,84 | 0,78 | 0,73 | 0,61 |
 
 W `concept_gradual` wartości różnią się od `concept_sudden` o najwyżej 0,01, a w `no_drift`
 i `unused_feature` od wartości sprzed zmiany także o najwyżej 0,01. W `data_drift` są zbliżone do tych sprzed
@@ -426,7 +505,8 @@ zmiany (różnica do 0,08).
 
 Uśrednianie pomaga najbardziej wtedy, gdy modele mylą się w różnych miejscach, bo błędy częściowo się znoszą.
 Po zniknięciu iloczynu RF, XGB i MLP mylą się podobnie, więc ich średnia usuwa mniej błędu, a LR wnosi coś
-innego. Dlatego macierz R w części szybkiej uwzględnia także współzależność błędów, a nie tylko ich wielkość.
+innego. W `concept_partial` błędy LR i MLP są nawet ujemnie skorelowane i stąd duży zysk z mieszania. Dlatego
+macierz R w części szybkiej uwzględnia także współzależność błędów, a nie tylko ich wielkość.
 
 Korelacja pomija błąd wspólny dla wszystkich wierszy, na przykład stałe zawyżanie w `class_share`. Macierz
 R go uwzględnia, bo korzysta z błędów bez odejmowania średniej.
@@ -438,7 +518,8 @@ R go uwzględnia, bo korzysta z błędów bez odejmowania średniej.
 | udziały okresów, ziarna, siatki | `config/default.toml`, sekcje `[split]`, `[seeds]`, `[base_models]` |
 | okresy i numery paczek | `split.py` |
 | wybór ustawień, uczenie, macierz P, budowa strumienia | `base_models.py` |
-| sprawdzenie założenia i tabele | `base_model_check.py` |
+| sprawdzenie obu założeń i tabele | `base_model_check.py` |
+| najlepsze stałe wagi | `best_fixed_weights` w `base_model_check.py` |
 | wykresy | `base_model_figures.py` |
 | testy | `tests/test_split.py`, `tests/test_base_models.py`, `tests/test_base_model_check.py` |
 
@@ -457,7 +538,9 @@ Miara główna: Brier Score. Miara dodatkowa: Log Loss, liczony po przycięciu p
 - stacking,
 - dynamiczne ważenie według bieżącej straty,
 - optymalizacja ze stałym krokiem,
-- sama część szybka, bez bramki,
+- sama część szybka, bez bramki, z własnymi dostrojonymi ustawieniami,
+- ta sama część szybka z oknem 2 i zapominaniem 0,95, czyli z takimi ustawieniami jak wewnątrz bramki; różnica
+  między nią a algorytmem z bramką pokazuje wpływ samej bramki,
 - część szybka ze stałym wygładzaniem zamiast bramki,
 - pierwsza wersja reguły, bez części szybkiej,
 - QP-Bayes ze stałą macierzą R,
@@ -476,8 +559,67 @@ Wszystkie metody fuzji korzystają z tych samych modeli bazowych i tej samej kor
 - D liczone z cech,
 - wagi dobierane bez uwzględnienia korekty.
 
-Usunięty sygnał Q lub U zastępuje stała wartość z okresu strojenia. Inaczej jego brak mógłby przypadkowo
+Usunięty sygnał Q lub U zastępuje stała wartość z danych użytych do strojenia. Inaczej jego brak mógłby przypadkowo
 zablokować adaptację.
+
+## Zasady strojenia
+
+**Status: zaplanowane, niezaimplementowane.** To wartości startowe i zasady wybrane przez autora pracy przed
+właściwymi eksperymentami. **Nie pochodzą z literatury.** Paczki są numerowane w pełnych danych.
+
+### Dane syntetyczne
+
+- Strojenie używa całych przebiegów ziaren rozwojowych, we wszystkich scenariuszach.
+- Wynik ustawienia to średnia nadwyżka błędu w paczkach 120-199. Każdy scenariusz ma równą wagę.
+- Paczki 80-119 to rozgrzewka, tak samo jak w teście. Metoda już działa, ale jej błąd się nie liczy.
+- Każda metoda dostaje jedno ustawienie, wspólne dla wszystkich scenariuszy i zamrożone przed testem.
+
+**Dlaczego nie oceniamy paczek 80-119.** Każda metoda zaczyna od równych wag. Ocena tych paczek nagradzałaby
+głównie szybki start, a nie dobrą reakcję na zmianę.
+
+### Dane rzeczywiste
+
+- Pierwsza trzecia część okresu strojenia to rozgrzewka i okres referencyjny dla D.
+- Ustawienia są oceniane na pozostałych dwóch trzecich.
+- Dla sprawdzenia test jest powtarzany z ustawieniem wybranym na danych syntetycznych. Podajemy oba wyniki,
+  a wniosek jest mocny tylko wtedy, gdy są zgodne.
+
+### Warunki hipotezy i margines $\delta$
+
+Koncepcja uznaje hipotezę za potwierdzoną, gdy spełnione są trzy warunki:
+
+1. **Błąd:** Brier Score nie jest gorszy niż przy najlepszym stałym kroku o więcej niż $\delta$.
+2. **Stabilność:** zmienność wag jest mniejsza o co najmniej 20% niż przy najlepszym stałym kroku.
+3. **Adaptacja:** w 20 paczkach po znanej zmianie błąd jest mniejszy niż przy stałym kroku, który zmienia wagi
+   równie mocno jak bramka.
+
+$\delta$ to 2% średniego zysku, jaki najlepszy stały krok daje względem równych wag z tą samą korektą:
+
+- dane syntetyczne: paczki 120-199 ziaren rozwojowych,
+- dane rzeczywiste: ostatnie dwie trzecie okresu strojenia.
+
+**Warunek 3 ma własny stały krok.** Spośród ustawień stałego kroku, których ruch wag wynosi od 100 do 125% ruchu wag
+bramki, wybierane jest to o najniższym błędzie.
+
+### Progi sygnału D
+
+- **Dane syntetyczne:** jedno wspólne $\kappa_0$, czyli 95. percentyl statystyki KS z paczek 93-119 wszystkich
+  ziaren rozwojowych. Okna mają po 4 paczki i leżą w całości w tym zakresie, więc w jednym przebiegu są 24 takie
+  okna. Okres referencyjny to paczki 80-92, czyli pierwsza trzecia część okresu strojenia.
+- **Dane rzeczywiste:** każdy zbiór ma własne $\kappa_0$, wyznaczone z jego okresu strojenia.
+- W obu przypadkach $\kappa_1 = 2\kappa_0$.
+
+### Siatki po 12 ustawień
+
+| Metoda | Pierwszy parametr | Drugi parametr |
+|---|---|---|
+| stały krok | okno: 2, 4 lub 8 paczek | krok: 5, 10, 20 lub 50% |
+| bramka | okno dowodów: 1, 2 lub 4 paczki | $r_{max}$: 1, 2, 5 lub 10% |
+| kilka stałych kroków równolegle | okno: 2, 4 lub 8 paczek | zapominanie: cztery wartości, w tym 0,95 |
+
+Każda metoda ma tyle samo ustawień, więc żadna nie zyskuje dzięki dłuższemu szukaniu. Propozycja wewnątrz bramki
+nie jest strojona: ma okno 2 paczek i zapominanie 0,95. Żeby pokazać wpływ samej bramki, w porównaniach podajemy też
+kilka stałych kroków z tymi samymi stałymi ustawieniami.
 
 ## Znane ograniczenia
 
@@ -492,8 +634,10 @@ zablokować adaptację.
    To może lekko sprzyjać obecnym wagom.
 2. **Pierwszy krok.** Przy pierwszej aktualizacji nie ma jeszcze wcześniejszej propozycji. Trzeba ustalić
    wartości Q i U w tej sytuacji.
-3. **Brakujące ustalenia:** liczba losowań w U, okres referencyjny dla D, siła przyciągania w korekcie
-   oraz wartość Q, gdy $L = 0$.
+3. **Brakujące ustalenia:** liczba losowań w U, siła przyciągania w korekcie oraz wartość Q, gdy $L = 0$.
+4. **Siatka zapominania.** Ustalona jest tylko wartość 0,95. Trzy pozostałe trzeba wybrać przed strojeniem.
+5. **Stały krok do warunku 3.** Nie wiadomo, co zrobić, gdy żadne ustawienie nie mieści się w 100-125% ruchu wag
+   bramki.
 
 ## Źródła
 

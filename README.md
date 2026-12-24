@@ -14,11 +14,13 @@ nie ma.**
 | Testy, że predykcja nie korzysta z etykiet z przyszłości | zaimplementowane |
 | Równe wagi, brak korekty kalibracji (punkty odniesienia) | zaimplementowane |
 | Brier Score, Log Loss, nadwyżka błędu i miara zmienności wag | zaimplementowane |
-| Dane syntetyczne: siedem scenariuszy ze znaną zmianą i prawdziwym prawdopodobieństwem | zaimplementowane i przetestowane |
+| Dane syntetyczne: osiem scenariuszy ze znaną zmianą i prawdziwym prawdopodobieństwem | zaimplementowane i przetestowane |
 | Podział w czasie na uczenie, strojenie i test | zaimplementowany i przetestowany |
 | Modele bazowe: regresja logistyczna, Random Forest, XGBoost, MLP | zaimplementowane i przetestowane, uczone dotąd tylko na danych syntetycznych |
 | Sprawdzenie, czy po zmianie relacji najlepszy jest inny model | [potwierdzone](docs/METHOD.md#sprawdzenie-czy-wagi-mają-na-co-reagować) na 10 ziarnach rozwojowych |
+| Sprawdzenie, czy mieszanka modeli bywa lepsza od najlepszego modelu | [potwierdzone](docs/METHOD.md#sprawdzenie-czy-mieszanka-modeli-jest-lepsza-od-najlepszego-modelu) w scenariuszu `concept_partial` na 10 ziarnach rozwojowych |
 | Algorytm adaptacyjny z bramką i korekta kalibracji | tylko [opis](docs/METHOD.md), wersja robocza |
+| Strojenie metod fuzji | tylko [zasady](docs/METHOD.md#zasady-strojenia), niezaimplementowane |
 | Dane rzeczywiste, metody porównawcze | brak |
 | Wyniki końcowych eksperymentów | brak |
 
@@ -78,7 +80,7 @@ Uruchom w głównym katalogu projektu:
 .venv\Scripts\python -m adaptive_fusion.synthetic_figures
 ```
 
-Polecenie zapisuje siedem plików PNG w `results/figures/`, po jednym na scenariusz. Każdy wykres pokazuje
+Polecenie zapisuje osiem plików PNG w `results/figures/`, po jednym na scenariusz. Każdy wykres pokazuje
 średnie cech x1 i x5, udział klasy 1 oraz zmianę relacji między cechami a etykietą. Ustawienia są w sekcji
 `[synthetic]` pliku `config/default.toml`, a scenariusze opisuje
 [opis metody](docs/METHOD.md#dane-syntetyczne).
@@ -90,13 +92,15 @@ Polecenie zapisuje siedem plików PNG w `results/figures/`, po jednym na scenari
 ```
 
 Polecenie wybiera ustawienia czterech modeli, uczy je dla dziesięciu ziaren rozwojowych i mierzy ich błąd
-w siedmiu scenariuszach. Na komputerze z 12 wątkami trwa około 40 sekund. W `results/base_models/` zapisuje
-siedem wykresów i cztery tabele CSV:
+w ośmiu scenariuszach. Liczy też najlepsze stałe wagi, czyli dolną granicę błędu dla wag, które się nie
+zmieniają. Na komputerze z 12 wątkami trwa około 40 sekund. W `results/base_models/` zapisuje osiem wykresów
+i pięć tabel CSV:
 
 | Plik | Zawartość |
 |---|---|
 | `excess_error.csv` | nadwyżka błędu modeli i równych wag przed zmianą i po niej |
 | `best_model.csv` | najlepszy model przed zmianą i po niej |
+| `fixed_weights.csv` | najlepsze stałe wagi i ich błąd na tle najlepszego modelu |
 | `error_correlations.csv` | korelacje błędów między modelami |
 | `chosen_settings.csv` | wyniki wszystkich sprawdzonych ustawień |
 
@@ -139,11 +143,11 @@ print(round(brier_score(result.corrected, stream.y), 4))  # 0.16
 | `src/adaptive_fusion/synthetic_figures.py` | wykresy scenariuszy syntetycznych |
 | `src/adaptive_fusion/split.py` | podział w czasie na uczenie, strojenie i test |
 | `src/adaptive_fusion/base_models.py` | wybór ustawień i uczenie modeli bazowych, budowa strumienia |
-| `src/adaptive_fusion/base_model_check.py` | sprawdzenie, czy najlepszy model się zmienia |
+| `src/adaptive_fusion/base_model_check.py` | sprawdzenie, czy najlepszy model się zmienia i czy mieszanka bywa od niego lepsza |
 | `src/adaptive_fusion/base_model_figures.py` | wykresy tego sprawdzenia |
 | `config/default.toml` | domyślne ustawienia eksperymentu |
 | `tests/` | testy |
-| `docs/METHOD.md` | opis metody, danych syntetycznych i modeli bazowych, wersja robocza |
+| `docs/METHOD.md` | opis metody, danych syntetycznych, modeli bazowych i zasad strojenia, wersja robocza |
 | `docs/ROADMAP.md` | etapy projektu |
 | `pyproject.toml` | wersja Pythona, zależności i ustawienia narzędzi |
 

@@ -43,7 +43,8 @@ class_share_after = 0.2
 # Base models learn here and are frozen afterwards.
 training_share = 0.4
 
-# Fusion methods are tuned here.
+# Warm-up of the fusion methods. Real data are also tuned here, on the last two thirds. Artificial
+# data are tuned on the development seeds, in the batches of the test period.
 tuning_share = 0.2
 
 # Used once, at the very end, when the data are real.
