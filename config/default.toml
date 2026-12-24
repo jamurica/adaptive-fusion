@@ -9,3 +9,27 @@ batch_size = 50
 # Number of batches between a prediction and the arrival of its labels.
 # 0 means that labels arrive right after the batch has been predicted.
 label_delay = 0
+
+# Artificial data, loaded by adaptive_fusion.config.load_synthetic_settings.
+# These are starting values, not values from literature. batch_size and seed are taken from above.
+[synthetic]
+
+# Length of the data in batches.
+n_batches = 200
+
+# First changed batch, counted from 0. Base models will learn on the first 40 percent of batches and
+# the test covers the last 40 percent, so the test has 30 batches before the change and 50 after it.
+change_batch = 150
+
+# Length of the transition in the gradual scenario, in batches.
+gradual_batches = 20
+
+# How far the mean of a feature moves. Every feature has a standard deviation of 1.
+data_shift = 1.5
+
+# How much the relation between features and label changes: 0 means no change, 0.5 removes the
+# product x3 * x4 and 1 reverses its sign.
+concept_strength = 0.5
+
+# Share of class 1 after the change in the class share scenario. Before the change it is 0.5.
+class_share_after = 0.2
