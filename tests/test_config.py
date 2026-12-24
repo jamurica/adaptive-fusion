@@ -1,3 +1,4 @@
+import math
 from pathlib import Path
 
 import pytest
@@ -5,12 +6,14 @@ import pytest
 from adaptive_fusion.config import (
     Config,
     FusionSettings,
+    MethodGrids,
     ModelGrids,
     SeedSets,
     SplitSettings,
     SyntheticSettings,
     load_config,
     load_fusion_settings,
+    load_method_grids,
     load_model_grids,
     load_seed_sets,
     load_split_settings,
@@ -238,3 +241,40 @@ def test_default_fusion_settings_are_loaded():
 def test_wrong_fusion_settings_are_rejected(values, message):
     with pytest.raises(ValueError, match=message):
         FusionSettings(**{**FUSION, **values})
+
+
+METHOD_GRIDS = {
+    "stacking": {"inputs": ["probability", "logit"], "C": [0.001, 0.01, 0.1, 1, 10, 100]},
+    "loss_weighting": {"window": [4, 8, 16], "power": [20, 40, 80, 160]},
+    "dma": {"forgetting": [0.5, 0.7, 0.8, 0.9, 0.95, 0.99], "switching": [False, True]},
+    "qp_bayes": {
+        "drift": [0.0001, 0.0003, 0.001, 0.003, 0.01, 0.03],
+        "start_variance": [0.01, 0.1],
+    },
+    "boa": {"forgetting": [0, 0.01, 0.03, 0.05, 0.1, 0.2], "fixed_share": [0, 0.02]},
+}
+
+
+def test_default_method_grids_are_loaded_and_have_12_settings_each():
+    assert load_method_grids(DEFAULT_CONFIG) == MethodGrids(**METHOD_GRIDS)
+    for grid in METHOD_GRIDS.values():
+        assert math.prod(len(values) for values in grid.values()) == 12
+
+
+@pytest.mark.parametrize(
+    ("method", "changed", "message"),
+    [
+        ("stacking", {"inputs": ["odds"]}, 'stacking.inputs must be "probability" or "logit"'),
+        ("stacking", {"C": [0]}, "stacking.C must be positive"),
+        ("loss_weighting", {"window": [0]}, "loss_weighting.window must be at least 1"),
+        ("loss_weighting", {"power": []}, "loss_weighting.power must be a non-empty list"),
+        ("dma", {"forgetting": [1.1]}, r"dma.forgetting must lie in \(0, 1\]"),
+        ("dma", {"switching": [1]}, "dma.switching must be true or false"),
+        ("qp_bayes", {"drift": [0]}, "qp_bayes.drift must be positive"),
+        ("boa", {"forgetting": [1]}, r"boa.forgetting must lie in \[0, 1\)"),
+        ("boa", {"share": [0]}, r"unknown \[comparison.boa\] fields: share"),
+    ],
+)
+def test_wrong_method_grids_are_rejected(method, changed, message):
+    with pytest.raises(ValueError, match=message):
+        MethodGrids(**{**METHOD_GRIDS, method: {**METHOD_GRIDS[method], **changed}})

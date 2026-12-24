@@ -102,3 +102,26 @@ batches_after_change = 20
 # Values to try for the constant step. All combinations are compared.
 constant_step_windows = [2, 4, 8] # batches used to judge the models
 constant_step_sizes = [0.05, 0.1, 0.2, 0.5] # part of the way towards the best weights
+
+# Values to try for the comparison methods. All combinations of the values of one method are
+# compared, and every method has 12 of them. These are starting values, not values from literature.
+[comparison.stacking]
+inputs = ["probability", "logit"] # form in which the regression sees the base models
+C = [0.001, 0.01, 0.1, 1, 10, 100] # a smaller value means stronger regularisation
+
+[comparison.loss_weighting]
+window = [4, 8, 16] # batches used to judge the models
+power = [20, 40, 80, 160] # high, because the Brier Scores of the models are close to each other
+
+[comparison.dma]
+forgetting = [0.5, 0.7, 0.8, 0.9, 0.95, 0.99] # a smaller value forgets faster, 1 never forgets
+switching = [false, true] # true: every batch chooses between forgetting and no forgetting
+
+# Used twice and tuned separately: for the version that sees the correction and for the original.
+[comparison.qp_bayes]
+drift = [0.0001, 0.0003, 0.001, 0.003, 0.01, 0.03] # a larger value follows the data faster
+start_variance = [0.01, 0.1] # uncertainty of the equal weights at the start
+
+[comparison.boa]
+forgetting = [0, 0.01, 0.03, 0.05, 0.1, 0.2] # part of the past forgotten with every batch
+fixed_share = [0, 0.02] # part of the weight that is always divided equally

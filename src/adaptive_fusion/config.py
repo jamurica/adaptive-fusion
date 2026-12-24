@@ -10,12 +10,14 @@ SPLIT_SECTION = "split"
 SEEDS_SECTION = "seeds"
 BASE_MODELS_SECTION = "base_models"
 FUSION_SECTION = "fusion"
+COMPARISON_SECTION = "comparison"
 SECTIONS = (
     SYNTHETIC_SECTION,
     SPLIT_SECTION,
     SEEDS_SECTION,
     BASE_MODELS_SECTION,
     FUSION_SECTION,
+    COMPARISON_SECTION,
 )
 
 SHARE_TOLERANCE = 1e-9
@@ -173,6 +175,21 @@ MODEL_PARAMETERS = {
 }
 
 
+def _check_grids(grids, parameters: dict[str, dict], section: str) -> None:
+    """Raise ValueError unless grids has a list of correct values for every parameter."""
+    for name, checks in parameters.items():
+        grid = getattr(grids, name)
+        where = f"[{section}.{name}]"
+        if not isinstance(grid, dict):
+            raise ValueError(f"{where} must be a section, got {grid!r}")
+        _check_names(grid, set(checks), where)
+        for parameter, values in grid.items():
+            if not isinstance(values, list) or not values:
+                raise ValueError(f"{name}.{parameter} must be a non-empty list, got {values!r}")
+            for value in values:
+                checks[parameter](f"{name}.{parameter}", value)
+
+
 @dataclass(frozen=True)
 class ModelGrids:
     """Values to try for every setting of every base model. All combinations are compared."""
@@ -183,17 +200,7 @@ class ModelGrids:
     mlp: dict[str, list]
 
     def __post_init__(self):
-        for model, checks in MODEL_PARAMETERS.items():
-            grid = getattr(self, model)
-            where = f"[{BASE_MODELS_SECTION}.{model}]"
-            if not isinstance(grid, dict):
-                raise ValueError(f"{where} must be a section, got {grid!r}")
-            _check_names(grid, set(checks), where)
-            for name, values in grid.items():
-                if not isinstance(values, list) or not values:
-                    raise ValueError(f"{model}.{name} must be a non-empty list, got {values!r}")
-                for value in values:
-                    checks[name](f"{model}.{name}", value)
+        _check_grids(self, MODEL_PARAMETERS, BASE_MODELS_SECTION)
 
 
 @dataclass(frozen=True)
@@ -225,6 +232,52 @@ class FusionSettings:
             raise ValueError(
                 f"constant_step_sizes must lie in (0, 1], got {self.constant_step_sizes}"
             )
+
+
+def _check_input(name: str, value) -> None:
+    if value not in ("probability", "logit"):
+        raise ValueError(f'{name} must be "probability" or "logit", got {value!r}')
+
+
+def _check_forgetting(name: str, value) -> None:
+    _check_positive(name, value)
+    if value > 1:
+        raise ValueError(f"{name} must lie in (0, 1], got {value}")
+
+
+def _check_switch(name: str, value) -> None:
+    if not isinstance(value, bool):
+        raise ValueError(f"{name} must be true or false, got {value!r}")
+
+
+def _check_part(name: str, value) -> None:
+    _check_number(name, value)
+    if not 0 <= value < 1:
+        raise ValueError(f"{name} must lie in [0, 1), got {value}")
+
+
+# Settings of every comparison method, each with a function that checks a single value.
+METHOD_PARAMETERS = {
+    "stacking": {"inputs": _check_input, "C": _check_positive},
+    "loss_weighting": {"window": _check_count, "power": _check_positive},
+    "dma": {"forgetting": _check_forgetting, "switching": _check_switch},
+    "qp_bayes": {"drift": _check_positive, "start_variance": _check_positive},
+    "boa": {"forgetting": _check_part, "fixed_share": _check_part},
+}
+
+
+@dataclass(frozen=True)
+class MethodGrids:
+    """Values to try for every setting of every comparison method."""
+
+    stacking: dict[str, list]
+    loss_weighting: dict[str, list]
+    dma: dict[str, list]
+    qp_bayes: dict[str, list]
+    boa: dict[str, list]
+
+    def __post_init__(self):
+        _check_grids(self, METHOD_PARAMETERS, COMPARISON_SECTION)
 
 
 def _read_toml(path: str | Path) -> dict:
@@ -290,3 +343,8 @@ def load_model_grids(path: str | Path) -> ModelGrids:
 def load_fusion_settings(path: str | Path) -> FusionSettings:
     """Read the [fusion] section."""
     return _load_section(path, FUSION_SECTION, FusionSettings)
+
+
+def load_method_grids(path: str | Path) -> MethodGrids:
+    """Read the [comparison] section with one subsection per method."""
+    return _load_section(path, COMPARISON_SECTION, MethodGrids)
