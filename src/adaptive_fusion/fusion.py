@@ -31,12 +31,29 @@ def combine(P: np.ndarray, weights: np.ndarray) -> np.ndarray:
     return np.clip(P @ weights, 0.0, 1.0)
 
 
+def weights_from_logs(log_values: np.ndarray) -> np.ndarray:
+    """Return weights proportional to exp(log_values).
+
+    Subtracting the maximum does not affect the result and stops the exponential from overflowing.
+    """
+    values = np.exp(log_values - np.max(log_values))
+    return values / values.sum()
+
+
 class WeightingMethod(ABC):
     """Interface of a method that chooses the weights of the base models.
 
     A method may keep any state between updates, for example several weight vectors, their losses
     and earlier proposals. The evaluation loop only sees the weights it returns.
     """
+
+    # False for a method that does not predict with a weighted mean of the models. The loop then
+    # ignores its weights, apart from passing them back to the method.
+    has_weights = True
+
+    def combine(self, P: np.ndarray, weights: np.ndarray) -> np.ndarray:
+        """Return the combined probability of every row, before the correction."""
+        return combine(P, weights)
 
     @abstractmethod
     def start(self, n_models: int) -> np.ndarray:

@@ -6,7 +6,7 @@ import numpy as np
 
 from adaptive_fusion.config import Config
 from adaptive_fusion.correction import Correction
-from adaptive_fusion.fusion import WeightingMethod, check_weights, combine
+from adaptive_fusion.fusion import WeightingMethod, check_weights
 from adaptive_fusion.history import History
 from adaptive_fusion.stream import Stream, check_probabilities, frozen_copy, iter_batches
 
@@ -33,7 +33,7 @@ def run(
 
     for t, batch in enumerate(batches):
         # a. Predict batch t with the current weights and the current correction.
-        fused = combine(batch.P, weights)
+        fused = method.combine(batch.P, weights)
         corrected = _apply_correction(correction, fused)
 
         # b. Remember the batch, without its labels.
@@ -47,7 +47,7 @@ def run(
 
         # d. Prepare the weights and the correction for batch t + 1.
         weights = _checked_weights(method.update(weights, history, correction), n_models)
-        correction.refit(history, weights)
+        correction.refit(history, weights if method.has_weights else None)
 
     processed = [history.batch(t) for t in range(len(history))]
     return RunResult(
