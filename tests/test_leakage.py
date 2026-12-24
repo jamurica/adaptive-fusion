@@ -1,6 +1,7 @@
 """Tests that no prediction can depend on labels that were not known when it was made."""
 
 from dataclasses import replace
+from functools import partial
 
 import numpy as np
 import pytest
@@ -15,15 +16,21 @@ from helpers import (
 )
 
 from adaptive_fusion.config import Config
-from adaptive_fusion.correction import NoCorrection
+from adaptive_fusion.constant_step import ConstantStep
+from adaptive_fusion.correction import NoCorrection, PlattCorrection
 from adaptive_fusion.fusion import EqualWeights
-from adaptive_fusion.prequential import run
+from adaptive_fusion.prequential import RunResult, run
+from adaptive_fusion.reference_methods import FixedOptimisedWeights, past_class_share
 
 N_BATCHES = 8
 LABEL_DEPENDENT_SETUPS = [
     (InverseLossMethod, NoCorrection),
     (EqualWeights, LabelMeanCorrection),
     (InverseLossMethod, LabelMeanCorrection),
+    (partial(ConstantStep, window=2, step=0.2), partial(PlattCorrection, window=3)),
+    (partial(ConstantStep, 2, 0.2, see_correction=False), partial(PlattCorrection, window=3)),
+    # The weights react only once, but the correction reacts after every batch of labels.
+    (partial(FixedOptimisedWeights, n_tuning_batches=4), partial(PlattCorrection, window=3)),
 ]
 
 
@@ -97,6 +104,25 @@ def test_leakage_check_catches_a_loop_that_ignores_the_delay():
 
     with pytest.raises(AssertionError, match="labels changed from batch 0"):
         check_no_leakage(run_without_delay, InverseLossMethod(), NoCorrection(), make_config(2))
+
+
+def run_past_class_share(stream, method, correction, config):
+    """Adapt the forecast without models to the check, which compares whole runs."""
+    p = past_class_share(stream, [0, 1, 1], config)
+    return RunResult(fused=p, corrected=p, weights=np.zeros((N_BATCHES, 1)))
+
+
+@pytest.mark.parametrize("label_delay", [0, 2])
+def test_past_class_share_does_not_depend_on_unrevealed_labels(label_delay):
+    check_no_leakage(run_past_class_share, None, None, make_config(label_delay))
+
+
+def test_leakage_check_catches_a_class_share_that_ignores_the_delay():
+    def without_delay(stream, method, correction, config):
+        return run_past_class_share(stream, method, correction, replace(config, label_delay=0))
+
+    with pytest.raises(AssertionError, match="labels changed from batch 0"):
+        check_no_leakage(without_delay, None, None, make_config(2))
 
 
 @pytest.mark.parametrize("label_delay", [0, 2])

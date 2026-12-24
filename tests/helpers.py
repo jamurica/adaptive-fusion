@@ -158,6 +158,31 @@ def broken_run(stream, method, correction, config):
     return RunResult(np.concatenate(fused), np.concatenate(corrected), np.array(used))
 
 
+def run_in_order(stream, method, correction, config, steps):
+    """Loop without label delay that performs the given steps after every batch.
+
+    The proper order is ("update", "refit"). Any other one is a deliberate error.
+    """
+    history = History()
+    weights = method.start(stream.P.shape[1])
+    correction.start()
+    for batch in iter_batches(stream, config.batch_size):
+        q = combine(batch.P, weights)
+        history.add(batch.X, batch.P, weights, q, correction.apply(q))
+        history.reveal(len(history) - 1, batch.y)
+        for step in steps:
+            if step == "update":
+                weights = method.update(weights, history, correction)
+            else:
+                correction.refit(history, weights)
+    batches = [history.batch(t) for t in range(len(history))]
+    return RunResult(
+        np.concatenate([batch.fused for batch in batches]),
+        np.concatenate([batch.corrected for batch in batches]),
+        np.array([batch.weights for batch in batches]),
+    )
+
+
 def assert_labels_match_probabilities(y, p, groups=10):
     """Check that labels agree with their probabilities in groups of rows sorted by p.
 

@@ -1,3 +1,5 @@
+from functools import partial
+
 import numpy as np
 import pytest
 from helpers import (
@@ -6,14 +8,17 @@ from helpers import (
     LabelMeanCorrection,
     ProposalMethod,
     make_stream,
+    run_in_order,
 )
 
 from adaptive_fusion.config import Config
-from adaptive_fusion.correction import NoCorrection
+from adaptive_fusion.constant_step import ConstantStep, step_weights
+from adaptive_fusion.correction import NoCorrection, PlattCorrection, fit_platt
 from adaptive_fusion.fusion import EqualWeights
 from adaptive_fusion.history import UnrevealedLabelError
 from adaptive_fusion.metrics import brier_score, weight_variation
 from adaptive_fusion.prequential import run
+from adaptive_fusion.reference_methods import FixedOptimisedWeights
 from adaptive_fusion.stream import Stream
 
 
@@ -100,6 +105,44 @@ def test_correction_is_refitted_after_the_update_with_the_new_weights():
             assert result.weights[t + 1].tolist() == new_weights
 
 
+def check_order_of_the_constant_step(run_function):
+    """Recalculate the run from the formulas alone and compare it with the loop.
+
+    The weights are chosen with the correction of the previous step, and only then the correction
+    is fitted for the new weights.
+    """
+    stream, step = make_stream(), 0.5
+    result = run_function(stream, ConstantStep(2, step), PlattCorrection(3), make_config())
+
+    w, a, d = np.full(3, 1 / 3), 1.0, 0.0
+    for t in range(8):
+        rows = slice(t * BATCH_SIZE, (t + 1) * BATCH_SIZE)
+        q = stream.P[rows] @ w
+        c = 1 / (1 + (q / (1 - q)) ** -a * np.exp(-d))
+        np.testing.assert_allclose(result.weights[t], w, atol=1e-9, err_msg=f"weights {t}")
+        np.testing.assert_allclose(result.corrected[rows], c, atol=1e-9, err_msg=f"output {t}")
+
+        known = slice(max(0, t - 1) * BATCH_SIZE, (t + 1) * BATCH_SIZE)  # the last 2 batches
+        P, y = stream.P[known], stream.y[known]
+        q0 = P @ w
+        c0 = 1 / (1 + (q0 / (1 - q0)) ** -a * np.exp(-d))
+        slope = a * c0 * (1 - c0) / (q0 * (1 - q0))
+        w = step_weights(slope[:, None] * (P - q0[:, None]) + (c0 - y)[:, None], w, step)
+        known = slice(max(0, t - 2) * BATCH_SIZE, (t + 1) * BATCH_SIZE)  # the last 3 batches
+        a, d = fit_platt(stream.P[known] @ w, stream.y[known])
+
+
+def test_weights_use_the_old_correction_and_the_new_one_is_fitted_afterwards():
+    check_order_of_the_constant_step(run)
+    check_order_of_the_constant_step(partial(run_in_order, steps=("update", "refit")))
+
+
+@pytest.mark.parametrize("steps", [("refit", "update"), ("refit", "update", "refit")])
+def test_order_check_catches_a_correction_fitted_before_the_update(steps):
+    with pytest.raises(AssertionError, match="Not equal to tolerance"):
+        check_order_of_the_constant_step(partial(run_in_order, steps=steps))
+
+
 def test_result_has_one_row_per_observation_and_per_batch():
     stream = make_stream()
     result = run(stream, InverseLossMethod(), LabelMeanCorrection(), make_config())
@@ -146,9 +189,18 @@ def test_method_cannot_modify_stream_data():
 
 
 @pytest.mark.parametrize("label_delay", [0, 2])
-@pytest.mark.parametrize("method_class", [EqualWeights, InverseLossMethod, ProposalMethod])
-def test_same_objects_give_identical_results_twice(method_class, label_delay):
-    method, correction = method_class(), LabelMeanCorrection()
+@pytest.mark.parametrize(
+    ("method_class", "correction_class"),
+    [
+        (EqualWeights, LabelMeanCorrection),
+        (InverseLossMethod, LabelMeanCorrection),
+        (ProposalMethod, LabelMeanCorrection),
+        (partial(ConstantStep, 2, 0.2), partial(PlattCorrection, 3)),
+        (partial(FixedOptimisedWeights, 4), partial(PlattCorrection, 3)),
+    ],
+)
+def test_same_objects_give_identical_results_twice(method_class, correction_class, label_delay):
+    method, correction = method_class(), correction_class()
     first = run(make_stream(), method, correction, make_config(label_delay))
     first_judgements = getattr(method, "judgements", None)
     second = run(make_stream(), method, correction, make_config(label_delay))
