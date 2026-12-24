@@ -1,7 +1,8 @@
 # Zbiór Elec2
 
 **Status: dane, cechy i modele bazowe gotowe i przetestowane. Metody fuzji sprawdzone tylko na okresie strojenia.**
-Okres testowy (paczki 566-943) nie był używany poza kontrolą danych. Listy cech nie potwierdziła jeszcze promotorka.
+Okres testowy (paczki 566-943) nie był używany poza kontrolą danych. Obu list cech, nowych siatek i nowej $\delta$ nie
+potwierdziła jeszcze promotorka.
 
 ## Co to za dane
 
@@ -51,8 +52,8 @@ przeszedł wszystkie kontrole:**
 Bieżąca cena od razu zdradza etykietę. Prognoza dla wiersza $i$ może więc korzystać z cen i zapotrzebowania **tylko
 z wierszy przed $i$** oraz z kalendarza.
 
-Poprzednia cena zdradza poprzednią etykietę i to jest dozwolone. Modele bazowe prognozują pół godziny naprzód, a metody
-fuzji poznają etykiety raz dziennie, po całej paczce.
+Poprzednia cena zdradza poprzednią etykietę i to jest dozwolone, więc wersja „relative” używa jej też wprost. Modele
+bazowe prognozują pół godziny naprzód, a metody fuzji poznają etykiety raz dziennie, po całej paczce.
 
 Gdy etykiety są opóźnione o $k$ paczek (`label_delay`), ceny, zapotrzebowanie i poprzednia etykieta są cofane o dalsze
 $48k$ wierszy. Bez tego wyniki byłyby zbyt dobre. Na przykład przy $k = 2$ najnowszy dozwolony wiersz to $i - 97$.
@@ -168,28 +169,42 @@ progu 0,5. Wszystkie liczby dotyczą paczek 440-565.
 
 ### Modele bazowe
 
-Ustawienia wybrano po najmniejszym Log Loss na paczkach 283-376: LR `C` = 10; RF `min_samples_leaf` = 20, wszystkie cechy;
-XGB `max_depth` = 4, 300 drzew; MLP 32 neurony, `alpha` = 1. Każdy model ma co najmniej jedną wartość na brzegu siatki.
-Siatek nie rozszerzaliśmy.
+Siatki i sposób wyboru są takie same dla obu wersji: najmniejszy Log Loss na paczkach 283-376, osobno dla każdej wersji.
 
-Prognozy bez korekty:
+| Model | „relative” | „levels” |
+|---|---|---|
+| LR | `C` = 0,01 | `C` = 10 |
+| RF | `min_samples_leaf` = 20, `max_features` = `sqrt` | `min_samples_leaf` = 20, wszystkie cechy |
+| XGB | `max_depth` = 4, 100 drzew | `max_depth` = 4, 300 drzew |
+| MLP | 32 neurony, `alpha` = 0,01 | 32 neurony, `alpha` = 1 |
 
-| Prognoza | Brier Score | Log Loss | Trafność |
+Każdy model ma co najmniej jedną wartość na brzegu siatki. Siatek modeli bazowych nie rozszerzaliśmy.
+
+| Prognoza bez korekty | Brier Score | Log Loss | Trafność |
 |---|---|---|---|
-| LR | 0,1532 | 0,4613 | 75,8% |
-| RF | 0,2244 | 0,7549 | 73,0% |
-| XGB | 0,2186 | 0,7623 | 73,7% |
-| MLP | 0,1677 | 0,4931 | 74,5% |
-| powtórzona poprzednia etykieta | - | - | 86,1% |
-| P(UP) przy znanej poprzedniej etykiecie | 0,1189 | 0,4004 | 86,1% |
-| dotychczasowy udział klasy 1 | 0,2405 | 0,6741 | 60,4% |
+| LR, „relative” | 0,1090 | 0,3617 | 86,11% |
+| RF, „relative” | 0,0981 | 0,3235 | 86,49% |
+| XGB, „relative” | 0,0992 | 0,3277 | 86,28% |
+| MLP, „relative” | 0,1002 | 0,3299 | 86,59% |
+| LR, „levels” | 0,1532 | 0,4613 | 75,84% |
+| RF, „levels” | 0,2244 | 0,7549 | 73,02% |
+| XGB, „levels” | 0,2186 | 0,7623 | 73,66% |
+| MLP, „levels” | 0,1677 | 0,4931 | 74,49% |
+| powtórzona poprzednia etykieta | - | - | 86,13% |
+| P(UP) przy znanej poprzedniej etykiecie | 0,1189 | 0,4004 | 86,13% |
+| dotychczasowy udział klasy 1 | 0,2405 | 0,6741 | 60,43% |
 
-**Modele bazowe nie pokonują żadnego z dwóch punktów odniesienia.** Najlepszy z nich, LR, ma Brier Score 0,1532 wobec 0,1189
-i trafność 75,8% wobec 86,1%. Są natomiast lepsze od udziału klasy 1.
+- **„relative”: wszystkie modele mają mniejszy błąd niż P(UP) przy znanej poprzedniej etykiecie.** Trafność jest prawie taka
+  sama jak przy powtarzaniu etykiety: RF, XGB i MLP są lepsze najwyżej o 0,5 punktu procentowego, a LR minimalnie gorsza. Zysk
+  polega więc na lepszych prawdopodobieństwach, a nie na częstszym trafianiu.
+- **„levels”: żaden model nie pokonuje żadnego z dwóch punktów odniesienia.** To te same liczby co w pierwszym sprawdzeniu.
 
-Najlepszy na walidacji był XGB, a w części ocenianej jest dopiero trzeci. Prawdopodobna przyczyna to niższe ceny: ich
-średnia spadła z 0,0696 w okresie uczenia do 0,0417 w części ocenianej. Modele znają głównie wyższe ceny i zaniżają
-prawdopodobieństwo UP. Tej przyczyny nie sprawdziliśmy osobnym eksperymentem.
+**Dwa różne pojedyncze modele.** Nie wolno ich mylić, bo tylko pierwszy można było wybrać uczciwie:
+
+| Wersja | Wybrany z góry (Log Loss na paczkach 283-376) | Najlepszy po fakcie (Brier Score z korektą na paczkach 440-565) |
+|---|---|---|
+| „relative” | XGB: 0,0989 | RF: 0,0977 |
+| „levels” | XGB: 0,1850 | MLP: 0,1308 |
 
 ### Metody fuzji
 
@@ -198,115 +213,195 @@ Ustawienia z danych syntetycznych nie były dobierane na Elec2, dlatego są poka
 
 † Te metody uczą się raz, na paczkach 377-439, czyli na całej rozgrzewce i przed częścią ocenianą.
 
-Zasadę wyboru ustawień opisuje [opis metody](METHOD.md#wybór-ustawień-do-porównań). „Oba” oznacza, że ustawienie
-najdokładniejsze jest też najspokojniejsze. Różnica to Brier Score metody minus Brier Score stałego kroku, razy 1000 (minus:
-mniejszy błąd). W nawiasie jest **przybliżony** przedział 95% z losowania bloków po 10 kolejnych paczek. Nie uwzględnia on
-tego, że ustawienia wybrano na tych samych paczkach.
+Zasadę wyboru ustawień opisuje [opis metody](METHOD.md#wybór-ustawień-do-porównań), a siatki [ta część](METHOD.md#siatki-po-24-ustawienia).
+„Oba” oznacza, że ustawienie najdokładniejsze jest też najspokojniejsze. Różnica to Brier Score metody minus Brier Score
+najdokładniejszego stałego kroku, razy 1000 (minus: mniejszy błąd). W nawiasie jest **przybliżony** przedział 95% z losowania
+bloków po 10 kolejnych paczek. Nie uwzględnia on tego, że ustawienia wybrano na tych samych paczkach.
+
+**Wersja „relative”:**
 
 | Metoda | Ustawienie wybrane na | Ustawienie | Brier Score | Log Loss | Trafność | Ruch wag | Różnica x 1000 |
 |---|---|---|---|---|---|---|---|
-| stały krok | Elec2*, oba | krok 5%, okno 8 | 0,1318 | 0,4150 | 80,8% | 1,75 | punkt odniesienia |
-| stały krok | syntetyczne, najdokładniejsze | krok 10%, okno 2 | 0,1344 | 0,4217 | 80,1% | 8,92 | 2,52 [0,92; 4,93] |
-| stały krok | syntetyczne, najspokojniejsze | krok 10%, okno 8 | 0,1330 | 0,4179 | 80,7% | 3,40 | 1,12 [0,66; 1,88] |
-| stacking† | Elec2*, najdokładniejsze | wejście logity, C 100 | 0,1251 | 0,3970 | 82,2% | - | -6,76 [-11,91; -3,65] |
-| stacking† | syntetyczne, najdokładniejsze | wejście logity, C 0,01 | 0,1272 | 0,4040 | 81,5% | - | -4,59 [-7,49; -2,89] |
-| ważenie według straty | Elec2*, najdokładniejsze | okno 16, potęga 20 | 0,1323 | 0,4160 | 80,5% | 3,73 | 0,47 [-0,59; 1,17] |
-| ważenie według straty | syntetyczne, najdokładniejsze | okno 8, potęga 80 | 0,1331 | 0,4184 | 80,6% | 11,49 | 1,27 [0,05; 2,19] |
-| DMA | Elec2*, najdokładniejsze | zapominanie 0,99, przełączanie nie | 0,1331 | 0,4185 | 80,6% | 8,33 | 1,25 [-0,16; 2,35] |
-| DMA | Elec2*, najspokojniejsze | zapominanie 0,99, przełączanie tak | 0,1331 | 0,4185 | 80,6% | 8,20 | 1,25 [-0,16; 2,36] |
-| DMA | syntetyczne, najdokładniejsze | zapominanie 0,9, przełączanie nie | 0,1333 | 0,4187 | 80,3% | 14,73 | 1,46 [0,11; 2,64] |
-| DMA | syntetyczne, najspokojniejsze | zapominanie 0,99, przełączanie tak | 0,1331 | 0,4185 | 80,6% | 8,20 | 1,25 [-0,16; 2,36] |
-| QP-Bayes | Elec2*, najdokładniejsze | r 0,0003, s0 0,01 | 0,1301 | 0,4111 | 80,9% | 5,19 | -1,70 [-2,61; -0,99] |
-| QP-Bayes | Elec2*, najspokojniejsze | r 0,0001, s0 0,01 | 0,1303 | 0,4113 | 80,9% | 3,03 | -1,54 [-2,36; -0,96] |
-| QP-Bayes | syntetyczne, najdokładniejsze | r 0,01, s0 0,1 | 0,1309 | 0,4141 | 80,4% | 22,56 | -0,90 [-2,01; 0,13] |
-| QP-Bayes | syntetyczne, najspokojniejsze | r 0,003, s0 0,1 | 0,1305 | 0,4129 | 80,5% | 14,02 | -1,31 [-2,36; -0,37] |
-| QP-Bayes, wagi nie widzą korekty | Elec2*, najdokładniejsze | r 0,01, s0 0,01 | 0,1320 | 0,4155 | 80,5% | 19,38 | 0,14 [-0,83; 1,05] |
-| QP-Bayes, wagi nie widzą korekty | Elec2*, najspokojniejsze | r 0,01, s0 0,1 | 0,1320 | 0,4155 | 80,5% | 19,36 | 0,14 [-0,83; 1,05] |
-| QP-Bayes, wagi nie widzą korekty | syntetyczne, oba | r 0,01, s0 0,1 | 0,1320 | 0,4155 | 80,5% | 19,36 | 0,14 [-0,83; 1,05] |
-| BOA | Elec2*, oba | zapominanie 0,1, stały udział 0,02 | 0,1324 | 0,4166 | 80,5% | 14,34 | 0,54 [-0,39; 1,51] |
-| BOA | syntetyczne, najdokładniejsze | zapominanie 0,05, stały udział 0,02 | 0,1327 | 0,4174 | 80,6% | 3,24 | 0,90 [0,04; 1,86] |
-| BOA | syntetyczne, najspokojniejsze | zapominanie 0,05, stały udział 0 | 0,1332 | 0,4187 | 80,6% | 3,03 | 1,37 [0,38; 2,21] |
-| równe wagi | bez strojenia | - | 0,1486 | 0,4569 | 77,5% | 0,00 | 16,76 [10,15; 27,81] |
-| stałe zoptymalizowane wagi† | bez strojenia | - | 0,1335 | 0,4197 | 80,5% | 0,00 | 1,70 [0,44; 2,57] |
-| LR | bez strojenia | - | 0,1335 | 0,4197 | 80,5% | 0,00 | 1,70 [0,44; 2,57] |
-| RF | bez strojenia | - | 0,1969 | 0,5889 | 73,6% | 0,00 | 65,06 [51,90; 83,67] |
-| XGB | bez strojenia | - | 0,1850 | 0,5536 | 73,3% | 0,00 | 53,13 [39,61; 74,28] |
-| MLP | bez strojenia | - | 0,1308 | 0,4137 | 80,5% | 0,00 | -1,08 [-2,77; 0,35] |
+| stały krok | Elec2*, oba | krok 1%, okno 32 | 0,0975 | 0,3183 | 86,8% | 0,31 | punkt odniesienia |
+| stały krok | syntetyczne, najdokładniejsze | krok 10%, okno 2 | 0,0977 | 0,3186 | 86,7% | 11,37 | 0,20 [-0,17; 0,55] |
+| stały krok | syntetyczne, najspokojniejsze | krok 10%, okno 8 | 0,0977 | 0,3187 | 86,8% | 4,55 | 0,18 [-0,17; 0,62] |
+| stacking† | Elec2*, najdokładniejsze | wejście logity, C 1000000 | 0,0969 | 0,3171 | 86,9% | - | -0,57 [-1,09; -0,15] |
+| stacking† | syntetyczne, najdokładniejsze | wejście logity, C 0,01 | 0,0975 | 0,3185 | 86,7% | - | 0,01 [-0,07; 0,08] |
+| ważenie według straty | Elec2*, najdokładniejsze | okno 16, potęga 40 | 0,0975 | 0,3184 | 86,7% | 9,06 | 0,05 [-0,21; 0,29] |
+| ważenie według straty | syntetyczne, najdokładniejsze | okno 8, potęga 80 | 0,0980 | 0,3194 | 86,7% | 26,05 | 0,47 [-0,25; 1,23] |
+| DMA | Elec2*, najdokładniejsze | zapominanie 0,7, przełączanie nie | 0,0975 | 0,3183 | 86,7% | 23,94 | 0,04 [-0,43; 0,43] |
+| DMA | Elec2*, najspokojniejsze | zapominanie 0,9, przełączanie nie | 0,0977 | 0,3188 | 86,7% | 18,90 | 0,21 [-0,31; 0,80] |
+| DMA | syntetyczne, najdokładniejsze | zapominanie 0,9, przełączanie nie | 0,0977 | 0,3188 | 86,7% | 18,90 | 0,21 [-0,31; 0,80] |
+| DMA | syntetyczne, najspokojniejsze | zapominanie 1, przełączanie nie | 0,0978 | 0,3198 | 86,7% | 8,00 | 0,35 [-0,32; 1,09] |
+| QP-Bayes | Elec2*, najdokładniejsze | r 0, s0 0,1 | 0,0974 | 0,3179 | 86,7% | 1,82 | -0,08 [-0,19; 0,04] |
+| QP-Bayes | Elec2*, najspokojniejsze | r 0, s0 0,01 | 0,0975 | 0,3182 | 86,7% | 0,70 | -0,01 [-0,05; 0,03] |
+| QP-Bayes | syntetyczne, najdokładniejsze | r 0,01, s0 0,1 | 0,0975 | 0,3181 | 86,7% | 13,31 | 0,01 [-0,42; 0,44] |
+| QP-Bayes | syntetyczne, najspokojniejsze | r 0,003, s0 0,1 | 0,0975 | 0,3181 | 86,8% | 7,95 | -0,02 [-0,33; 0,34] |
+| QP-Bayes, wagi nie widzą korekty | Elec2*, najdokładniejsze | r 0, s0 0,1 | 0,0974 | 0,3180 | 86,7% | 1,86 | -0,07 [-0,17; 0,04] |
+| QP-Bayes, wagi nie widzą korekty | Elec2*, najspokojniejsze | r 0, s0 0,01 | 0,0975 | 0,3182 | 86,7% | 0,69 | 0,00 [-0,04; 0,03] |
+| QP-Bayes, wagi nie widzą korekty | syntetyczne, oba | r 0,01, s0 0,1 | 0,0975 | 0,3183 | 86,8% | 14,09 | 0,05 [-0,38; 0,48] |
+| BOA | Elec2*, najdokładniejsze | zapominanie 0, stały udział 0 | 0,0975 | 0,3183 | 86,8% | 5,68 | 0,04 [-0,24; 0,31] |
+| BOA | Elec2*, najspokojniejsze | zapominanie 0, stały udział 0,02 | 0,0975 | 0,3183 | 86,8% | 5,40 | 0,05 [-0,23; 0,32] |
+| BOA | syntetyczne, najdokładniejsze | zapominanie 0,05, stały udział 0,02 | 0,0976 | 0,3183 | 86,7% | 9,67 | 0,10 [-0,29; 0,48] |
+| BOA | syntetyczne, najspokojniejsze | zapominanie 0,05, stały udział 0 | 0,0976 | 0,3183 | 86,7% | 9,87 | 0,10 [-0,30; 0,48] |
+| równe wagi | bez strojenia | - | 0,0989 | 0,3232 | 86,7% | 0,00 | 1,42 [1,04; 1,89] |
+| stałe zoptymalizowane wagi† | bez strojenia | - | 0,0974 | 0,3180 | 86,7% | 0,00 | -0,07 [-0,33; 0,16] |
+| LR | bez strojenia | - | 0,1082 | 0,3571 | 86,1% | 0,00 | 10,68 [9,01; 12,89] |
+| RF (najlepszy po fakcie) | bez strojenia | - | 0,0977 | 0,3193 | 86,7% | 0,00 | 0,16 [-0,48; 0,79] |
+| XGB (wybrany z góry) | bez strojenia | - | 0,0989 | 0,3230 | 86,4% | 0,00 | 1,43 [0,49; 2,50] |
+| MLP | bez strojenia | - | 0,1004 | 0,3294 | 86,7% | 0,00 | 2,88 [1,20; 4,68] |
 
-**Margines $\delta$ (tymczasowy):** 2% zysku stałego kroku względem równych wag, czyli
-$0{,}02 \cdot 0{,}016763 \approx 0{,}000335$. Ustawienia i $\delta$ policzono na pełnych liczbach, a nie na zaokrąglonych
-wartościach z tabel.
+**Wersja „levels”:**
 
-**Brzegi siatek.** Na brzegu leży wybrany stały krok (najmniejszy krok i najdłuższe okno), stacking (`C` = 100) i DMA
-(zapominanie 0,99). Lepsze ustawienie może więc leżeć poza siatką. Siatek nie rozszerzaliśmy.
+| Metoda | Ustawienie wybrane na | Ustawienie | Brier Score | Log Loss | Trafność | Ruch wag | Różnica x 1000 |
+|---|---|---|---|---|---|---|---|
+| stały krok | Elec2*, najdokładniejsze | krok 1%, okno 8 | 0,1306 | 0,4119 | 80,8% | 0,43 | punkt odniesienia |
+| stały krok | Elec2*, najspokojniejsze | krok 1%, okno 32 | 0,1306 | 0,4119 | 80,9% | 0,29 | 0,02 [-0,29; 0,17] |
+| stały krok | syntetyczne, najdokładniejsze | krok 10%, okno 2 | 0,1344 | 0,4217 | 80,1% | 8,92 | 3,79 [1,92; 6,92] |
+| stały krok | syntetyczne, najspokojniejsze | krok 10%, okno 8 | 0,1330 | 0,4179 | 80,7% | 3,40 | 2,40 [1,58; 3,92] |
+| stacking† | Elec2*, najdokładniejsze | wejście logity, C 1000000 | 0,1251 | 0,3970 | 82,2% | - | -5,49 [-10,19; -2,51] |
+| stacking† | syntetyczne, najdokładniejsze | wejście logity, C 0,01 | 0,1272 | 0,4040 | 81,5% | - | -3,32 [-5,75; -1,80] |
+| ważenie według straty | Elec2*, najdokładniejsze | okno 32, potęga 10 | 0,1320 | 0,4153 | 80,5% | 1,73 | 1,41 [0,66; 2,71] |
+| ważenie według straty | syntetyczne, najdokładniejsze | okno 8, potęga 80 | 0,1331 | 0,4184 | 80,6% | 11,49 | 2,55 [1,59; 3,62] |
+| DMA | Elec2*, oba | zapominanie 1, przełączanie nie | 0,1331 | 0,4185 | 80,6% | 7,79 | 2,52 [1,56; 3,58] |
+| DMA | syntetyczne, najdokładniejsze | zapominanie 0,9, przełączanie nie | 0,1333 | 0,4187 | 80,3% | 14,73 | 2,74 [1,68; 3,99] |
+| DMA | syntetyczne, najspokojniejsze | zapominanie 1, przełączanie nie | 0,1331 | 0,4185 | 80,6% | 7,79 | 2,52 [1,56; 3,58] |
+| QP-Bayes | Elec2*, najdokładniejsze | r 0,0003, s0 0,01 | 0,1301 | 0,4111 | 80,9% | 5,19 | -0,43 [-1,01; 0,28] |
+| QP-Bayes | Elec2*, najspokojniejsze | r 0,00003, s0 0,01 | 0,1306 | 0,4118 | 80,8% | 1,93 | -0,01 [-0,26; 0,34] |
+| QP-Bayes | syntetyczne, najdokładniejsze | r 0,01, s0 0,1 | 0,1309 | 0,4141 | 80,4% | 22,56 | 0,37 [-0,61; 1,67] |
+| QP-Bayes | syntetyczne, najspokojniejsze | r 0,003, s0 0,1 | 0,1305 | 0,4129 | 80,5% | 14,02 | -0,04 [-0,92; 1,10] |
+| QP-Bayes, wagi nie widzą korekty | Elec2*, najdokładniejsze | r 0,01, s0 0,01 | 0,1320 | 0,4155 | 80,5% | 19,38 | 1,41 [0,68; 2,49] |
+| QP-Bayes, wagi nie widzą korekty | Elec2*, najspokojniejsze | r 0,01, s0 0,1 | 0,1320 | 0,4155 | 80,5% | 19,36 | 1,41 [0,68; 2,50] |
+| QP-Bayes, wagi nie widzą korekty | syntetyczne, oba | r 0,01, s0 0,1 | 0,1320 | 0,4155 | 80,5% | 19,36 | 1,41 [0,68; 2,50] |
+| BOA | Elec2*, najdokładniejsze | zapominanie 0,15, stały udział 0,02 | 0,1323 | 0,4165 | 80,4% | 16,75 | 1,70 [0,67; 3,15] |
+| BOA | Elec2*, najspokojniejsze | zapominanie 0,1, stały udział 0,02 | 0,1324 | 0,4166 | 80,5% | 14,34 | 1,82 [0,80; 3,28] |
+| BOA | syntetyczne, najdokładniejsze | zapominanie 0,05, stały udział 0,02 | 0,1327 | 0,4174 | 80,6% | 3,24 | 2,18 [1,46; 3,45] |
+| BOA | syntetyczne, najspokojniejsze | zapominanie 0,05, stały udział 0 | 0,1332 | 0,4187 | 80,6% | 3,03 | 2,65 [1,94; 3,76] |
+| równe wagi | bez strojenia | - | 0,1486 | 0,4569 | 77,5% | 0,00 | 18,04 [11,42; 29,25] |
+| stałe zoptymalizowane wagi† | bez strojenia | - | 0,1335 | 0,4197 | 80,5% | 0,00 | 2,98 [2,06; 4,02] |
+| LR | bez strojenia | - | 0,1335 | 0,4197 | 80,5% | 0,00 | 2,98 [2,06; 4,02] |
+| RF | bez strojenia | - | 0,1969 | 0,5889 | 73,6% | 0,00 | 66,34 [53,06; 85,28] |
+| XGB (wybrany z góry) | bez strojenia | - | 0,1850 | 0,5536 | 73,3% | 0,00 | 54,40 [40,79; 75,79] |
+| MLP (najlepszy po fakcie) | bez strojenia | - | 0,1308 | 0,4137 | 80,5% | 0,00 | 0,20 [-1,24; 1,71] |
+
+**Margines $\delta$ (tymczasowy)** to większa z dwóch liczb. W obu wersjach zdecydowała druga:
+
+| Wersja | 2% zysku stałego kroku względem równych wag | 0,3% błędu równych wag | $\delta$ |
+|---|---|---|---|
+| „relative” | 0,0000285 | 0,0002967 | 0,0002967 |
+| „levels” | 0,0003608 | 0,0004458 | 0,0004458 |
+
+W pierwszym sprawdzeniu, z samą regułą 2%, $\delta$ dla „levels” wynosiła 0,0003353. Ustawienia i $\delta$ policzono na pełnych
+liczbach, a nie na zaokrąglonych wartościach z tabel.
+
+**Brzegi siatek.** Na brzegu znowu leżą: stały krok (krok 1% w obu wersjach, okno 32 w obu ustawieniach dla „relative”
+i w najspokojniejszym dla „levels”), stacking (`C` = 1 000 000 w obu wersjach) i ważenie według straty dla „levels” (okno 32,
+potęga 10). Zgodnie z [zasadą](METHOD.md#siatki-po-24-ustawienia) siatek już nie poszerzamy. Wszystkie dopasowania stackingu
+się zbiegły.
+
+### Stare i nowe ustawienia, „levels”
+
+Błąd zmienił się najwyżej o około 1%, ale stały krok jest teraz dużo spokojniejszy:
+
+| Metoda | Wybór | Stare ustawienie | Brier Score | Ruch wag | Nowe ustawienie | Brier Score | Ruch wag |
+|---|---|---|---|---|---|---|---|
+| stały krok | najdokładniejsze | krok 5%, okno 8 | 0,1318 | 1,75 | krok 1%, okno 8 | 0,1306 | 0,43 |
+| stały krok | najspokojniejsze | krok 5%, okno 8 | 0,1318 | 1,75 | krok 1%, okno 32 | 0,1306 | 0,29 |
+| stacking | najdokładniejsze | wejście logity, C 100 | 0,1251 | - | wejście logity, C 1000000 | 0,1251 | - |
+| ważenie według straty | najdokładniejsze | okno 16, potęga 20 | 0,1323 | 3,73 | okno 32, potęga 10 | 0,1320 | 1,73 |
+| DMA | najdokładniejsze | zapominanie 0,99, przełączanie nie | 0,1331 | 8,33 | zapominanie 1, przełączanie nie | 0,1331 | 7,79 |
+| DMA | najspokojniejsze | zapominanie 0,99, przełączanie tak | 0,1331 | 8,20 | zapominanie 1, przełączanie nie | 0,1331 | 7,79 |
+| QP-Bayes | najdokładniejsze | r 0,0003, s0 0,01 | 0,1301 | 5,19 | r 0,0003, s0 0,01 | 0,1301 | 5,19 |
+| QP-Bayes | najspokojniejsze | r 0,0001, s0 0,01 | 0,1303 | 3,03 | r 0,00003, s0 0,01 | 0,1306 | 1,93 |
+| QP-Bayes, wagi nie widzą korekty | najdokładniejsze | r 0,01, s0 0,01 | 0,1320 | 19,38 | r 0,01, s0 0,01 | 0,1320 | 19,38 |
+| QP-Bayes, wagi nie widzą korekty | najspokojniejsze | r 0,01, s0 0,1 | 0,1320 | 19,36 | r 0,01, s0 0,1 | 0,1320 | 19,36 |
+| BOA | najdokładniejsze | zapominanie 0,1, stały udział 0,02 | 0,1324 | 14,34 | zapominanie 0,15, stały udział 0,02 | 0,1323 | 16,75 |
+| BOA | najspokojniejsze | zapominanie 0,1, stały udział 0,02 | 0,1324 | 14,34 | zapominanie 0,1, stały udział 0,02 | 0,1324 | 14,34 |
 
 ### Odpowiedzi
 
-**1. Czy modele bazowe są lepsze od powtarzania poprzedniej etykiety? Nie.** Nie pomaga nawet łączenie i korekta: najlepsza
-metoda, stacking, ma Brier Score 0,1251 wobec 0,1189 i trafność 82,2% wobec 86,1%.
+**1. Czy modele bazowe są lepsze od powtarzania poprzedniej etykiety?**
 
-**2. Czy zmienianie wag pomaga? Wobec równych wag tak, wobec jednego dobrego modelu nie widać tego.**
+- **„relative”: tak pod względem Brier Score** (0,0981-0,1090 wobec 0,1189). Trafność jest prawie równa (86,11-86,59% wobec
+  86,13%).
+- **„levels”: nie.** Nie pomaga nawet łączenie i korekta: najlepsza metoda, stacking, ma Brier Score 0,1251 i trafność 82,2%.
 
-- Stały krok ma błąd 0,1318, a równe wagi 0,1486. Przedział dla tej różnicy nie zawiera zera.
-- Sam MLP z korektą ma 0,1308, czyli nie gorzej niż stały krok, i nie porusza wagami. Przedział zawiera zero. To, że
-  najlepszy jest MLP, wiemy jednak dopiero po fakcie: walidacja wskazywała XGB, który z korektą ma 0,1850.
-- Stałe zoptymalizowane wagi oddają wszystko LR i mają 0,1335.
-- Spośród metod, które stale zmieniają wagi, najmniejszy błąd ma QP-Bayes widzący korektę: 0,1301.
-- Najlepszy jest stacking, który uczy się tylko raz. Nie musi trzymać się wag nieujemnych o sumie 1.
+**2. Czy zmienianie wag było potrzebne?** Według [zasady](METHOD.md#kiedy-zmienianie-wag-było-potrzebne) porównujemy najlepszy
+stały krok ze stałymi zoptymalizowanymi wagami:
 
-Zmienianie wag chroni tu więc przed złym wyborem modelu, ale nie daje przewagi nad najlepszym z nich.
+| Wersja | Stały krok | Stałe zoptymalizowane wagi | Różnica x 1000 | Odpowiedź |
+|---|---|---|---|---|
+| „relative” | 0,0975 | 0,0974 | 0,07 [-0,16; 0,33] | **nie** |
+| „levels” | 0,1306 | 0,1335 | -2,98 [-4,02; -2,06] | **tak** |
 
-**3. Czy ustawienia z danych syntetycznych są tu dobre? Zależy od metody.** O ile większy jest błąd niż przy najlepszym
-ustawieniu tej samej metody z Elec2:
+- **„relative”.** Najlepszy stały krok prawie nie porusza wagami (ruch 0,31), a QP-Bayes i BOA wybrały brak zmian najlepszych
+  wag ($r = 0$) i brak zapominania ($\xi = 0$). Dla prawie wszystkich metod fuzji przedział różnicy względem stałego kroku
+  zawiera zero. Wyraźnie lepszy jest tylko stacking, a wyraźnie gorsze są równe wagi, LR, XGB i MLP.
+- **„levels”.** Zmienianie wag pomaga, ale powolne: krok 1% i ruch wag 0,43. Stałe zoptymalizowane wagi oddają wszystko LR,
+  a stały krok po rozgrzewce trzyma mieszankę głównie LR i MLP. W dodatkowym jednorazowym rachunku, którego nie ma w repozytorium,
+  zatrzymaliśmy wagi stałego kroku po rozgrzewce. Błąd wyniósł 0,1314, a więc samo dalsze zmienianie wag dało tylko około 0,8 z 3,0
+  tysięcznych przewagi (różnica -0,84 [-1,76; -0,32]). Reszta to lepsza mieszanka na starcie.
+- Najlepszy stały krok wybrano spośród 24 ustawień na tych samych paczkach, co mu lekko sprzyja. Odpowiedź „tak” dla „levels”
+  jest przez to trochę zbyt łatwa, a odpowiedź „nie” dla „relative” tym mocniejsza.
+- Na „levels” sam MLP jest prawie tak samo dobry jak stały krok (0,1308 wobec 0,1306), ale wiemy to dopiero po fakcie. Model
+  wybrany z góry, XGB, ma 0,1850. Zmienianie wag chroni tu przed złym wyborem modelu.
 
-| Metoda | Najdokładniejsze z syntetycznych | Najspokojniejsze z syntetycznych |
-|---|---|---|
-| stały krok | 7,5 $\delta$ | 3,3 $\delta$ |
-| stacking | 6,5 $\delta$ | - |
-| ważenie według straty | 2,4 $\delta$ | - |
-| DMA | 0,6 $\delta$ | 0,0 $\delta$ |
-| QP-Bayes | 2,4 $\delta$ | 1,2 $\delta$ |
-| QP-Bayes, wagi nie widzą korekty | 0,0 $\delta$ | 0,0 $\delta$ |
-| BOA | 1,1 $\delta$ | 2,5 $\delta$ |
+**3. Czy ustawienia z danych syntetycznych są tu dobre?** O ile większy jest błąd niż przy najlepszym ustawieniu tej samej metody
+z Elec2:
 
-- Dla DMA i drugiej wersji QP-Bayes przenoszą się dobrze.
-- Stały krok woli na Elec2 dłuższe okno i mniejszy krok. Ustawienie najdokładniejsze na danych syntetycznych porusza tu
-  wagami pięć razy mocniej (8,92 wobec 1,75) i ma większy błąd, a przedział dla różnicy nie zawiera zera.
-- Każde z ustawień syntetycznych ma nadal dużo mniejszy błąd niż równe wagi (najwyżej 0,1344 wobec 0,1486).
+| Metoda | „relative”, najdokładniejsze | „relative”, najspokojniejsze | „levels”, najdokładniejsze | „levels”, najspokojniejsze |
+|---|---|---|---|---|
+| stały krok | 0,7 $\delta$ | 0,6 $\delta$ | 8,5 $\delta$ | 5,4 $\delta$ |
+| stacking | 1,9 $\delta$ | - | 4,9 $\delta$ | - |
+| ważenie według straty | 1,4 $\delta$ | - | 2,6 $\delta$ | - |
+| DMA | 0,6 $\delta$ | 1,0 $\delta$ | 0,5 $\delta$ | 0,0 $\delta$ |
+| QP-Bayes | 0,3 $\delta$ | 0,2 $\delta$ | 1,8 $\delta$ | 0,9 $\delta$ |
+| QP-Bayes, wagi nie widzą korekty | 0,4 $\delta$ | 0,4 $\delta$ | 0,0 $\delta$ | 0,0 $\delta$ |
+| BOA | 0,2 $\delta$ | 0,2 $\delta$ | 1,1 $\delta$ | 2,1 $\delta$ |
+
+- Na „relative” prawie wszystkie mieszczą się w granicy 1 $\delta$. Wyjątki to stacking i ważenie według straty.
+- Na „levels” najgorzej przenosi się stały krok: ustawienie z danych syntetycznych porusza wagami około 20 razy mocniej niż najlepsze
+  (8,92 wobec 0,43) i ma większy błąd, a przedział dla różnicy nie zawiera zera.
 
 ### Co to znaczy dla bramki
 
-- **Najspokojniejszy stały krok ma tu ruch wag 1,75**, więc bramka musiałaby zejść do 1,40.
-- **Sam MLP spełnia na Elec2 warunki błędu i stabilności bez żadnej bramki**, bo jego wagi stoją. Wybraliśmy go po fakcie,
-  ale pokazuje to, że te dwa warunki nie dowodzą dobrej adaptacji. Momentu zmiany na danych rzeczywistych nie znamy, więc
-  warunku adaptacji nie da się tu sprawdzić.
+- **Warunek stabilności jest teraz dużo trudniejszy.** Najspokojniejszy stały krok ma ruch wag 0,31 („relative”) i 0,29
+  („levels”), więc bramka musiałaby zejść do 0,25 i 0,23. W pierwszym sprawdzeniu próg dla „levels” wynosił 1,40.
+- W próbie poza tym repozytorium bramka **nie spełniła warunku stabilności na żadnej z dwóch wersji** Elec2.
+- Pojedynczy model i stałe wagi zawsze mają nieruchome wagi, więc sama stabilność niczego nie dowodzi.
+- Momentu zmiany na danych rzeczywistych nie znamy, więc warunku adaptacji nie da się tu sprawdzić. Dlatego
+  [hipotezę](METHOD.md#warunki-hipotezy-i-margines-delta) rozstrzygają dane syntetyczne, a Elec2 pokazuje osobno warunki błędu
+  i stabilności.
 
 ### Co daje korekta
 
-| Metoda | Korekta | Brier Score | Log Loss | Trafność | Ruch wag |
-|---|---|---|---|---|---|
-| równe wagi | nie | 0,1842 | 0,5424 | 74,0% | 0,00 |
-| równe wagi | tak | 0,1486 | 0,4569 | 77,5% | 0,00 |
-| stały krok 5%, okno 8 | nie | 0,1537 | 0,4623 | 75,8% | 0,96 |
-| stały krok 5%, okno 8 | tak | 0,1318 | 0,4150 | 80,8% | 1,75 |
+| Cechy | Metoda | Korekta | Brier Score | Log Loss | Trafność | Ruch wag |
+|---|---|---|---|---|---|---|
+| „relative” | równe wagi | nie | 0,0993 | 0,3290 | 86,5% | 0,00 |
+| „relative” | równe wagi | tak | 0,0989 | 0,3232 | 86,7% | 0,00 |
+| „relative” | stały krok 1%, okno 32 | nie | 0,0978 | 0,3228 | 86,5% | 0,28 |
+| „relative” | stały krok 1%, okno 32 | tak | 0,0975 | 0,3183 | 86,8% | 0,31 |
+| „levels” | równe wagi | nie | 0,1842 | 0,5424 | 74,0% | 0,00 |
+| „levels” | równe wagi | tak | 0,1486 | 0,4569 | 77,5% | 0,00 |
+| „levels” | stały krok 1%, okno 8 | nie | 0,1548 | 0,4629 | 75,6% | 0,57 |
+| „levels” | stały krok 1%, okno 8 | tak | 0,1306 | 0,4119 | 80,8% | 0,43 |
 
-Inaczej niż w większości scenariuszy syntetycznych **korekta bardzo pomaga**: błąd równych wag spada o 19%, a stałego kroku
-o 14%. Stały krok ma w obu wersjach to samo ustawienie.
+- Na „levels” **korekta bardzo pomaga**: błąd równych wag spada o 19%, a stałego kroku o 16%. Naprawia ona zaniżone prognozy.
+- Na „relative” prawie nie ma czego naprawiać: błąd spada o mniej niż 1%.
 
-Parametry stałego kroku w części ocenianej: $a$ od 0,74 do 3,30, $d$ od -0,23 do 3,98. Równych wag: $a$ od 0,86 do 2,27, $d$
-od 0,03 do 3,67. Prawie zawsze $d > 0$, więc korekta podnosi zaniżone prognozy. Największe wartości $a$ i $d$ wypadają około
-paczki 480.
+Parametry stałego kroku w części ocenianej: „relative” $a$ od 0,80 do 1,49 i $d$ od -0,49 do 0,38; „levels” $a$ od 0,80 do 3,32
+i $d$ od -0,17 do 4,30. Na „levels” prawie zawsze $d > 0$, a największe wartości wypadają około paczki 480.
 
 ### Autokorelacja prognoz
 
 Korelacja prognoz modelu z jego prognozami sprzed 1 i 48 wierszy, w całym okresie strojenia:
 
-| Model | Opóźnienie 1 | Opóźnienie 48 |
-|---|---|---|
-| LR | 0,88 | 0,58 |
-| RF | 0,85 | 0,48 |
-| XGB | 0,83 | 0,43 |
-| MLP | 0,89 | 0,53 |
+| Model | „relative”, 1 | „relative”, 48 | „levels”, 1 | „levels”, 48 |
+|---|---|---|---|---|
+| LR | 0,83 | 0,52 | 0,88 | 0,58 |
+| RF | 0,88 | 0,51 | 0,85 | 0,48 |
+| XGB | 0,88 | 0,50 | 0,83 | 0,43 |
+| MLP | 0,86 | 0,49 | 0,89 | 0,53 |
 
 Sąsiednie prognozy są bardzo podobne, więc paczka 48 wierszy niesie dużo mniej informacji niż 48 niezależnych obserwacji.
 Będzie to ważne przy sygnałach D i U.
@@ -318,14 +413,16 @@ Będzie to ważne przy sygnałach D i U.
 .venv\Scripts\python -m adaptive_fusion.elec2_check
 ```
 
-Drugie polecenie potrzebuje tabel z `comparison_check`. Tabele i cztery wykresy zapisuje w `results/elec2/`.
+Drugie polecenie potrzebuje tabel z `comparison_check`. Liczy obie wersje cech i zapisuje tabele
+oraz wykresy w `results/elec2/relative/` i `results/elec2/levels/`.
 
 | Element | Miejsce | Testy |
 |---|---|---|
 | pobieranie, kontrola, kalendarz, wczytywanie | `elec2_data.py` | `tests/test_elec2_data.py` |
-| cechy i punkty odniesienia | `elec2_features.py` | `tests/test_elec2_features.py`: wyciek przy opóźnieniu 0 i 2, ręczne przykłady |
+| cechy i punkty odniesienia | `elec2_features.py` | `tests/test_elec2_features.py`: wyciek przy opóźnieniu 0 i 2, osobno dla cen, zapotrzebowania i etykiet; ręczne przykłady; ceny pomnożone przez 2 |
 | wybór ustawień | `setting_choice.py` | `tests/test_setting_choice.py` |
-| sprawdzenie i wykresy | `elec2_check.py`, `elec2_figures.py` | `tests/test_elec2_check.py`: zmiana okresu testowego niczego nie zmienia |
+| sprawdzenie i wykresy | `elec2_check.py`, `elec2_figures.py` | `tests/test_elec2_check.py`: zmiana okresu testowego niczego nie zmienia; $\delta$; zasada, kiedy zmienianie wag było potrzebne |
+| zgodność ze starymi wynikami | - | `tests/test_saved_results.py`: każde stare ustawienie daje te same liczby, gdy zapisane tabele są na dysku |
 
 ## Źródła
 
