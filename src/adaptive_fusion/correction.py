@@ -116,10 +116,9 @@ def fit_platt(q: np.ndarray, y: np.ndarray) -> tuple[float, float]:
         curvature = (X * (c * (1 - c))[:, None]).T @ X + 2 * PULL * np.eye(2)
         step = np.linalg.solve(curvature, gradient)
         # Close to the minimum the values differ only by rounding errors, hence the tolerance.
-        while loss(parameters - step) > value + 1e-9:
+        while (new_value := loss(parameters - step)) > value + 1e-9:
             step = step / 2
-        parameters = parameters - step
-        value = loss(parameters)
+        parameters, value = parameters - step, new_value
     raise RuntimeError(f"the correction was not fitted in {MAX_ITERATIONS} iterations")
 
 
