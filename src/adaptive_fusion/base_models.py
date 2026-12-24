@@ -4,7 +4,7 @@ The functions take the full data in time order together with the periods, and pi
 use on their own. Models learn only from the training period and never change afterwards.
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from itertools import product
 
@@ -97,10 +97,12 @@ def validation_scores(
     periods: Periods,
     grids: ModelGrids,
     seed: int,
+    measure: Callable[[np.ndarray, np.ndarray], float] = brier_score,
 ) -> dict[str, list[float]]:
-    """Return the validation Brier Score of every setting, in the order of grid_settings.
+    """Return the validation error of every setting, in the order of grid_settings.
 
     Every model is fitted on the first part of the training period and judged on its last part.
+    measure(p, y) is the error, by default the Brier Score.
     """
     X, y = _checked_data(X, y, periods)
     X = X[:, tuple(feature_columns)]
@@ -112,7 +114,7 @@ def validation_scores(
             model = make_model(name, settings, random_state)
             _fit(model, X[periods.fitting], y[periods.fitting])
             p = _probability(model, X[periods.validation])
-            scores[name].append(brier_score(p, y[periods.validation]))
+            scores[name].append(measure(p, y[periods.validation]))
     return scores
 
 

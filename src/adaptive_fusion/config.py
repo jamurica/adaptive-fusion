@@ -11,6 +11,7 @@ SEEDS_SECTION = "seeds"
 BASE_MODELS_SECTION = "base_models"
 FUSION_SECTION = "fusion"
 COMPARISON_SECTION = "comparison"
+ELEC2_SECTION = "elec2"
 SECTIONS = (
     SYNTHETIC_SECTION,
     SPLIT_SECTION,
@@ -18,6 +19,7 @@ SECTIONS = (
     BASE_MODELS_SECTION,
     FUSION_SECTION,
     COMPARISON_SECTION,
+    ELEC2_SECTION,
 )
 
 SHARE_TOLERANCE = 1e-9
@@ -280,6 +282,29 @@ class MethodGrids:
         _check_grids(self, METHOD_PARAMETERS, COMPARISON_SECTION)
 
 
+@dataclass(frozen=True)
+class Elec2Settings:
+    """Periods and features of the Elec2 data. Batches are numbered from 0 in the whole file."""
+
+    tuning_batch: int  # first batch after the training period
+    first_scored_batch: int  # earlier tuning batches are a warm-up of the fusion methods
+    test_batch: int  # first batch of the test period
+    features: list[str]  # names from FEATURES in elec2_features.py
+    bootstrap_block: int  # batches drawn together
+    bootstrap_samples: int
+
+    def __post_init__(self):
+        _check_integer("tuning_batch", self.tuning_batch, 2)
+        _check_integer("first_scored_batch", self.first_scored_batch, self.tuning_batch + 1)
+        _check_integer("test_batch", self.test_batch, self.first_scored_batch + 1)
+        _check_count("bootstrap_block", self.bootstrap_block)
+        _check_count("bootstrap_samples", self.bootstrap_samples)
+        if not isinstance(self.features, list) or not self.features:
+            raise ValueError(f"features must be a non-empty list, got {self.features!r}")
+        if len(set(self.features)) < len(self.features):
+            raise ValueError(f"features must not repeat, got {self.features}")
+
+
 def _read_toml(path: str | Path) -> dict:
     with open(path, "rb") as file:
         return tomllib.load(file)
@@ -348,3 +373,8 @@ def load_fusion_settings(path: str | Path) -> FusionSettings:
 def load_method_grids(path: str | Path) -> MethodGrids:
     """Read the [comparison] section with one subsection per method."""
     return _load_section(path, COMPARISON_SECTION, MethodGrids)
+
+
+def load_elec2_settings(path: str | Path) -> Elec2Settings:
+    """Read the [elec2] section."""
+    return _load_section(path, ELEC2_SECTION, Elec2Settings)

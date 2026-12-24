@@ -48,6 +48,15 @@ def log_loss(p: np.ndarray, y: np.ndarray) -> float:
     return float(-np.mean(np.where(y == 1, np.log(p), np.log(1 - p))))
 
 
+def accuracy(p: np.ndarray, y: np.ndarray) -> float:
+    """Return the share of correct labels when class 1 is predicted for p > 0.5.
+
+    It ignores how certain the predictions are, so it is only for comparison with literature.
+    """
+    p, y = _checked_prediction(p, y)
+    return float(np.mean((p > 0.5) == y))
+
+
 def excess_error(p_hat: np.ndarray, p: np.ndarray) -> float:
     """Return the mean of (p_hat - p)^2, where p is the true probability of class 1.
 

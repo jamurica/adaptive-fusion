@@ -1,5 +1,6 @@
 """Test-only data, methods, corrections and a deliberately broken loop."""
 
+import csv
 from dataclasses import replace
 
 import numpy as np
@@ -9,6 +10,13 @@ from sklearn.preprocessing import StandardScaler
 from adaptive_fusion.base_models import choose_settings, fit_models, validation_scores
 from adaptive_fusion.config import ModelGrids, SplitSettings, SyntheticSettings
 from adaptive_fusion.correction import Correction
+from adaptive_fusion.elec2_data import (
+    COLUMNS,
+    DAY,
+    REPEATED_BATCH,
+    batch_date,
+    previous_day_mean,
+)
 from adaptive_fusion.fusion import WeightingMethod, combine
 from adaptive_fusion.history import History
 from adaptive_fusion.prequential import RunResult
@@ -218,3 +226,39 @@ def leaky_train_and_predict(X, y, columns, periods, grids, seed, probe):
     model.fit(scaler.transform(X[periods.training][:, columns]), y[periods.training])
     P[:, 0] = model.predict_proba(scaler.transform(probe[:, columns]))[:, 1]
     return scores, chosen, P
+
+
+def make_elec2_table(n_batches, seed=0):
+    """Return artificial data with the columns, the label rule and the calendar of Elec2.
+
+    The prices move slowly, so the label can be partly predicted from the past.
+    """
+    rng = np.random.default_rng(seed)
+    n = n_batches * DAY
+    hours = np.arange(n) % DAY
+    noise = np.zeros(n)
+    for i, shock in enumerate(rng.normal(0, 0.004, size=n)):
+        noise[i] = 0.9 * noise[i - 1] + shock
+    price = 0.1 + 0.02 * np.sin(2 * np.pi * hours / DAY) + noise
+    y = rng.integers(0, 2, size=n)
+    y[DAY:] = price[DAY:] > previous_day_mean(price)
+    dates = [batch_date(b) for b in range(n_batches)]
+    days = [(d.weekday() + (b >= REPEATED_BATCH)) % 7 + 1 for b, d in enumerate(dates)]
+    columns = (
+        np.repeat([0.001 * (d - dates[0]).days for d in dates], DAY),
+        np.repeat(days, DAY).astype(float),
+        hours / (DAY - 1),
+        price,
+        0.4 + 0.1 * np.cos(2 * np.pi * hours / DAY) + rng.normal(0, 0.02, size=n),
+        *rng.uniform(size=(3, n)),
+        np.where(y == 1, "UP", "DOWN"),
+    )
+    return dict(zip(COLUMNS, columns, strict=True))
+
+
+def write_elec2(table, path):
+    """Save the table in the format of data/elec2.csv. A missing number becomes an empty field."""
+    texts = [["" if v != v else str(v) for v in values.tolist()] for values in table.values()]
+    with open(path, "w", newline="", encoding="utf-8") as file:
+        csv.writer(file).writerows([list(table), *zip(*texts, strict=True)])
+    return path

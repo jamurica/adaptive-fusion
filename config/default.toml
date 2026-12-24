@@ -125,3 +125,33 @@ start_variance = [0.01, 0.1] # uncertainty of the equal weights at the start
 [comparison.boa]
 forgetting = [0, 0.01, 0.03, 0.05, 0.1, 0.2] # part of the past forgotten with every batch
 fixed_share = [0, 0.02] # part of the weight that is always divided equally
+
+# The Elec2 data. One batch is one day, that is 48 half-hours, and batches are numbered from 0 in the
+# whole file. The grids, the correction window and validation_share are the same as above.
+[elec2]
+
+# Training: batches 0-376. Tuning: 377-565, of which 377-439 are a warm-up. Test: 566-943, used once,
+# in the final experiments.
+tuning_batch = 377
+first_scored_batch = 440
+test_batch = 566
+
+# Features of the base models, in the order of the columns. Every name must be in FEATURES in
+# elec2_features.py. The list has not been confirmed by the supervisor yet.
+features = [
+    "price_lag_1",
+    "price_lag_2",
+    "price_lag_48",
+    "price_mean_48",
+    "price_std_48",
+    "demand_lag_1",
+    "demand_lag_48",
+    "demand_mean_48",
+    "time_sin",
+    "time_cos",
+    "weekend",
+]
+
+# Intervals for the difference between two methods: whole blocks of neighbouring batches are drawn.
+bootstrap_block = 10
+bootstrap_samples = 10000

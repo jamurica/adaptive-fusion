@@ -18,12 +18,14 @@ from adaptive_fusion.base_models import (
     choose_settings,
     fit_models,
     grid_settings,
+    make_model,
     model_random_state,
     validation_scores,
 )
 from adaptive_fusion.config import Config
 from adaptive_fusion.correction import NoCorrection
 from adaptive_fusion.fusion import EqualWeights
+from adaptive_fusion.metrics import brier_score, log_loss
 from adaptive_fusion.prequential import run
 from adaptive_fusion.split import split_periods
 from adaptive_fusion.stream import iter_batches
@@ -102,6 +104,22 @@ def test_settings_are_compared_on_rows_later_than_those_used_for_fitting(monkeyp
 
 
 # --- Choice of settings ---
+
+
+def test_validation_uses_the_given_measure(data):
+    arguments = (data.X, data.y, data.model_columns, PERIODS, SMALL_GRIDS, SEED)
+    default, other = validation_scores(*arguments), validation_scores(*arguments, log_loss)
+    model = fit_on_first_part(data)
+    p = model.predict_proba(data.X[PERIODS.validation][:, :4])[:, 1]
+    y = data.y[PERIODS.validation]
+    assert default["logistic_regression"][0] == pytest.approx(brier_score(p, y), abs=1e-12)
+    assert other["logistic_regression"][0] == pytest.approx(log_loss(p, y), abs=1e-12)
+
+
+def fit_on_first_part(data):
+    settings = grid_settings(SMALL_GRIDS, "logistic_regression")[0]
+    model = make_model("logistic_regression", settings, random_state=0)
+    return model.fit(data.X[PERIODS.fitting][:, :4], data.y[PERIODS.fitting])
 
 
 def test_the_lowest_mean_score_wins_and_the_first_one_in_a_tie():

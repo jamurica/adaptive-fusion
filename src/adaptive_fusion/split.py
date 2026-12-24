@@ -18,6 +18,7 @@ class Periods:
     validation_batch: int  # first batch used to compare the settings of the base models
     tuning_batch: int  # first batch after the training period
     test_batch: int
+    first_training_batch: int = 0  # later if the first batches have no complete features
 
     def _rows(self, first_batch: int, end_batch: int | None = None) -> slice:
         end = self.n_rows if end_batch is None else end_batch * self.batch_size
@@ -25,12 +26,12 @@ class Periods:
 
     @property
     def training(self) -> slice:
-        return self._rows(0, self.tuning_batch)
+        return self._rows(self.first_training_batch, self.tuning_batch)
 
     @property
     def fitting(self) -> slice:
         """First part of the training period: models with different settings are fitted here."""
-        return self._rows(0, self.validation_batch)
+        return self._rows(self.first_training_batch, self.validation_batch)
 
     @property
     def validation(self) -> slice:

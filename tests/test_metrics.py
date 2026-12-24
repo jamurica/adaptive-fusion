@@ -1,12 +1,17 @@
 import numpy as np
 import pytest
 
-from adaptive_fusion.metrics import brier_score, excess_error, log_loss, weight_variation
+from adaptive_fusion.metrics import accuracy, brier_score, excess_error, log_loss, weight_variation
 
 
 def test_brier_score_matches_hand_calculation():
     # (0.6 - 1)^2 = 0.16 and (0.4 - 0)^2 = 0.16
     assert brier_score([0.6, 0.4], [1, 0]) == pytest.approx(0.16)
+
+
+def test_accuracy_matches_hand_calculation():
+    # Exactly 0.5 counts as a prediction of class 0.
+    assert accuracy([0.6, 0.4, 0.5, 0.9], [1, 0, 1, 0]) == 0.5
 
 
 def test_brier_score_range():
@@ -24,7 +29,7 @@ def test_brier_score_range():
         ([0.5, 0.5], [1, 3], "only labels 0 and 1"),
     ],
 )
-@pytest.mark.parametrize("metric", [brier_score, log_loss])
+@pytest.mark.parametrize("metric", [accuracy, brier_score, log_loss])
 def test_invalid_predictions_and_labels_are_rejected(metric, p, y, message):
     with pytest.raises(ValueError, match=message):
         metric(p, y)

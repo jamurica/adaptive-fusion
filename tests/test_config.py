@@ -5,6 +5,7 @@ import pytest
 
 from adaptive_fusion.config import (
     Config,
+    Elec2Settings,
     FusionSettings,
     MethodGrids,
     ModelGrids,
@@ -12,6 +13,7 @@ from adaptive_fusion.config import (
     SplitSettings,
     SyntheticSettings,
     load_config,
+    load_elec2_settings,
     load_fusion_settings,
     load_method_grids,
     load_model_grids,
@@ -278,3 +280,40 @@ def test_default_method_grids_are_loaded_and_have_12_settings_each():
 def test_wrong_method_grids_are_rejected(method, changed, message):
     with pytest.raises(ValueError, match=message):
         MethodGrids(**{**METHOD_GRIDS, method: {**METHOD_GRIDS[method], **changed}})
+
+
+ELEC2 = {
+    "tuning_batch": 377,
+    "first_scored_batch": 440,
+    "test_batch": 566,
+    "features": ["price_lag_1", "weekend"],
+    "bootstrap_block": 10,
+    "bootstrap_samples": 100,
+}
+
+
+def test_default_elec2_settings_are_loaded():
+    settings = load_elec2_settings(DEFAULT_CONFIG)
+    assert (settings.tuning_batch, settings.first_scored_batch, settings.test_batch) == (
+        377,
+        440,
+        566,
+    )
+    assert len(settings.features) == 11
+    assert settings.bootstrap_block == 10
+
+
+@pytest.mark.parametrize(
+    ("values", "message"),
+    [
+        ({"tuning_batch": 1}, "tuning_batch must be at least 2"),
+        ({"first_scored_batch": 377}, "first_scored_batch must be at least 378"),
+        ({"test_batch": 440}, "test_batch must be at least 441"),
+        ({"features": []}, "features must be a non-empty list"),
+        ({"features": ["weekend", "weekend"]}, "features must not repeat"),
+        ({"bootstrap_block": 0}, "bootstrap_block must be at least 1"),
+    ],
+)
+def test_wrong_elec2_settings_are_rejected(values, message):
+    with pytest.raises(ValueError, match=message):
+        Elec2Settings(**{**ELEC2, **values})

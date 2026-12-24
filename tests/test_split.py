@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from adaptive_fusion.config import SplitSettings
-from adaptive_fusion.split import split_periods
+from adaptive_fusion.split import Periods, split_periods
 
 SHARES = SplitSettings(training_share=0.4, tuning_share=0.2, test_share=0.4, validation_share=0.25)
 
@@ -61,3 +61,11 @@ def test_batches_outside_the_stream_are_rejected(batch):
 def test_too_little_data_is_rejected(n_rows, message):
     with pytest.raises(ValueError, match=message):
         split_periods(n_rows, 50, SHARES)
+
+
+def test_training_may_start_after_the_first_batches():
+    periods = Periods(1000, 10, 30, 40, 60, first_training_batch=2)
+    assert periods.training == slice(20, 400)
+    assert periods.fitting == slice(20, 300)
+    assert periods.validation == slice(300, 400)
+    assert periods.after_training == slice(400, 1000)
