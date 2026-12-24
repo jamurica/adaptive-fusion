@@ -44,6 +44,11 @@ class SyntheticData:
         object.__setattr__(self, "y", frozen_copy(self.y, dtype=int))
         object.__setattr__(self, "p", frozen_copy(self.p))
 
+    @property
+    def model_columns(self) -> tuple[int, ...]:
+        """Column numbers in X of the features meant for the base models."""
+        return tuple(self.feature_names.index(name) for name in self.model_feature_names)
+
 
 def sigmoid(z: np.ndarray) -> np.ndarray:
     """Return 1 / (1 + exp(-z)), which turns any score into a probability."""

@@ -3,7 +3,11 @@
 from dataclasses import replace
 
 import numpy as np
+from sklearn.linear_model import LogisticRegression
+from sklearn.preprocessing import StandardScaler
 
+from adaptive_fusion.base_models import choose_settings, fit_models, validation_scores
+from adaptive_fusion.config import ModelGrids, SplitSettings, SyntheticSettings
 from adaptive_fusion.correction import Correction
 from adaptive_fusion.fusion import WeightingMethod, combine
 from adaptive_fusion.history import History
@@ -16,6 +20,27 @@ BATCH_SIZE = 5
 # Tolerance of statistical checks. A correct value lands further away than this about once in
 # 16 000 checks, so with around 100 checks a false alarm is unlikely for any seed.
 MAX_STANDARD_ERRORS = 4
+
+# Small data and small models for the tests of the base models: 40 batches of 10 rows, of which
+# batches 0-15 are for training. The grids still leave a choice for every model.
+SMALL_SPLIT = SplitSettings(
+    training_share=0.4, tuning_share=0.2, test_share=0.4, validation_share=0.25
+)
+SMALL_DATA = SyntheticSettings(
+    batch_size=10,
+    n_batches=40,
+    change_batch=30,
+    gradual_batches=4,
+    data_shift=1.5,
+    concept_strength=0.5,
+    class_share_after=0.2,
+)
+SMALL_GRIDS = ModelGrids(
+    logistic_regression={"C": [0.01, 1]},
+    random_forest={"n_estimators": [10], "min_samples_leaf": [5], "max_features": ["sqrt", "all"]},
+    xgboost={"learning_rate": [0.3], "max_depth": [2], "n_estimators": [5, 10]},
+    mlp={"neurons": [4], "alpha": [0.01, 1], "max_iter": [50]},
+)
 
 
 def make_stream(n=38, n_models=3):
@@ -149,3 +174,21 @@ def wrong_class_share(settings, seed):
     """Class share data with a deliberate error: p_old is reported as the true probability."""
     data = generate("class_share", settings, seed)
     return replace(data, p=old_probability(data.X))
+
+
+def train_and_predict(X, y, columns, periods, grids, seed, probe):
+    """Choose settings, fit the models and return everything that must not know later rows."""
+    scores = validation_scores(X, y, columns, periods, grids, seed)
+    chosen = choose_settings([scores], grids)
+    models = fit_models(X, y, columns, periods, chosen, seed)
+    return scores, chosen, models.predict(probe)
+
+
+def leaky_train_and_predict(X, y, columns, periods, grids, seed, probe):
+    """The same with a deliberate leak: the scaler of logistic regression sees all rows."""
+    scores, chosen, P = train_and_predict(X, y, columns, periods, grids, seed, probe)
+    scaler = StandardScaler().fit(X[:, columns])  # the error: rows after training are used too
+    model = LogisticRegression(alpha=1 / chosen["logistic_regression"]["C"])
+    model.fit(scaler.transform(X[periods.training][:, columns]), y[periods.training])
+    P[:, 0] = model.predict_proba(scaler.transform(probe[:, columns]))[:, 1]
+    return scores, chosen, P
