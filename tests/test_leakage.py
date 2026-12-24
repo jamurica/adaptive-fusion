@@ -15,12 +15,17 @@ from helpers import (
     reverse_labels_from,
 )
 
+from adaptive_fusion.boa import BernsteinOnlineAggregation
 from adaptive_fusion.config import Config
 from adaptive_fusion.constant_step import ConstantStep
 from adaptive_fusion.correction import NoCorrection, PlattCorrection
+from adaptive_fusion.dma import DynamicModelAveraging
 from adaptive_fusion.fusion import EqualWeights
+from adaptive_fusion.loss_weighting import LossWeighting
 from adaptive_fusion.prequential import RunResult, run
+from adaptive_fusion.qp_bayes import QPBayes
 from adaptive_fusion.reference_methods import FixedOptimisedWeights, past_class_share
+from adaptive_fusion.stacking import Stacking
 
 N_BATCHES = 8
 LABEL_DEPENDENT_SETUPS = [
@@ -31,6 +36,14 @@ LABEL_DEPENDENT_SETUPS = [
     (partial(ConstantStep, 2, 0.2, see_correction=False), partial(PlattCorrection, window=3)),
     # The weights react only once, but the correction reacts after every batch of labels.
     (partial(FixedOptimisedWeights, n_tuning_batches=4), partial(PlattCorrection, window=3)),
+    (partial(Stacking, 4, "probability", 1), partial(PlattCorrection, window=3)),
+    (partial(Stacking, 4, "logit", 1), partial(PlattCorrection, window=3)),
+    (partial(LossWeighting, window=2, power=5), partial(PlattCorrection, window=3)),
+    (partial(DynamicModelAveraging, 0.9, switching=False), partial(PlattCorrection, window=3)),
+    (partial(DynamicModelAveraging, 0.9, switching=True), partial(PlattCorrection, window=3)),
+    (partial(QPBayes, 0.01, 0.1), partial(PlattCorrection, window=3)),
+    (partial(QPBayes, 0.01, 0.1, see_correction=False), partial(PlattCorrection, window=3)),
+    (partial(BernsteinOnlineAggregation, 0.1, 0.02), partial(PlattCorrection, window=3)),
 ]
 
 

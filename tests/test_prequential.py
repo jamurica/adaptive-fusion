@@ -11,14 +11,19 @@ from helpers import (
     run_in_order,
 )
 
+from adaptive_fusion.boa import BernsteinOnlineAggregation
 from adaptive_fusion.config import Config
 from adaptive_fusion.constant_step import ConstantStep, step_weights
 from adaptive_fusion.correction import NoCorrection, PlattCorrection, fit_platt
+from adaptive_fusion.dma import DynamicModelAveraging
 from adaptive_fusion.fusion import EqualWeights
 from adaptive_fusion.history import UnrevealedLabelError
+from adaptive_fusion.loss_weighting import LossWeighting
 from adaptive_fusion.metrics import brier_score, weight_variation
 from adaptive_fusion.prequential import run
+from adaptive_fusion.qp_bayes import QPBayes
 from adaptive_fusion.reference_methods import FixedOptimisedWeights
+from adaptive_fusion.stacking import Stacking
 from adaptive_fusion.stream import Stream
 
 
@@ -197,6 +202,11 @@ def test_method_cannot_modify_stream_data():
         (ProposalMethod, LabelMeanCorrection),
         (partial(ConstantStep, 2, 0.2), partial(PlattCorrection, 3)),
         (partial(FixedOptimisedWeights, 4), partial(PlattCorrection, 3)),
+        (partial(Stacking, 4, "logit", 1), partial(PlattCorrection, 3)),
+        (partial(LossWeighting, 2, 5), partial(PlattCorrection, 3)),
+        (partial(DynamicModelAveraging, 0.9, True), partial(PlattCorrection, 3)),
+        (partial(QPBayes, 0.01, 0.1), partial(PlattCorrection, 3)),
+        (partial(BernsteinOnlineAggregation, 0.1, 0.02), partial(PlattCorrection, 3)),
     ],
 )
 def test_same_objects_give_identical_results_twice(method_class, correction_class, label_delay):
