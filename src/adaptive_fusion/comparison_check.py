@@ -151,7 +151,7 @@ def build_all_methods(settings: Settings, fusion: FusionSettings, grids: MethodG
 
 @dataclass(frozen=True)
 class Difference:
-    """Error of a method minus the error of the constant step, compared seed by seed."""
+    """Error of a method minus the error of a reference method, compared seed by seed."""
 
     values: np.ndarray  # one difference per seed
 
@@ -166,7 +166,7 @@ class Difference:
 
     @property
     def wins(self) -> int:
-        """Return the number of seeds in which the method has a smaller error."""
+        """Return the number of seeds in which the method has a smaller error than the reference."""
         return int(np.sum(self.values < 0))
 
     @property
@@ -239,9 +239,13 @@ class Comparison:
             return np.nan
         return float(np.mean([self.result.movement(key, s).mean() for s in scenarios]))
 
-    def difference(self, key: Key, scenarios=SCENARIOS) -> Difference:
-        step = self.choices[STEP].setting
-        return Difference(self._seed_errors(key, scenarios) - self._seed_errors(step, scenarios))
+    def difference(
+        self, name: str, scenarios=SCENARIOS, batches: slice | None = None, reference: str = STEP
+    ) -> Difference:
+        """Compare two methods of the main table. The reference is the constant step by default."""
+        method, other = self.reported[name], self.reported[reference]
+        errors = self._seed_errors(method, scenarios, batches)
+        return Difference(errors - self._seed_errors(other, scenarios, batches))
 
     def main_row(self, key: Key) -> list[float]:
         """Return the numbers of the main table, in the order of MAIN_COLUMNS."""
@@ -284,15 +288,17 @@ def save_tables(comparison: Comparison, output_dir: Path) -> list[Path]:
         [name, str(choice.setting.method), choice.criterion, ", ".join(comparison.edges(name))]
         for name, choice in comparison.choices.items()
     ]
-    difference_rows, areas = [], {"wszystkie scenariusze": SCENARIOS}
-    areas |= {scenario: (scenario,) for scenario in SCENARIOS}
-    for name, key in comparison.reported.items():
-        if name == STEP:
-            continue
-        for area, scenarios in areas.items():
-            d = comparison.difference(key, scenarios)
+    areas = {"wszystkie scenariusze": (SCENARIOS, None)}
+    areas |= {scenario: ((scenario,), None) for scenario in SCENARIOS}
+    areas["tuż po zmianie relacji"] = (RELATION_SCENARIOS, comparison.result.after_change)
+    pairs = [(name, STEP) for name in comparison.reported if name != STEP]
+    pairs.append((QP_BAYES, QP_BAYES_UNSEEN))
+    difference_rows = []
+    for name, reference in pairs:
+        for area, (scenarios, batches) in areas.items():
+            d = comparison.difference(name, scenarios, batches, reference)
             row = [d.mean, d.standard_error, d.wins, len(d.values), d.verdict]
-            difference_rows.append([name, area, *row])
+            difference_rows.append([name, reference, area, *row])
     grid_rows = []
     for name in TUNED:
         for key in method_keys(name, comparison.result.fusion, comparison.grids):
@@ -306,10 +312,11 @@ def save_tables(comparison: Comparison, output_dir: Path) -> list[Path]:
         "differences.csv": (
             [
                 "metoda",
+                "porównana z",
                 "scenariusz",
-                "średnia różnica względem stałego kroku",
+                "średnia różnica błędu",
                 "błąd standardowy",
-                "ziarna z mniejszym błędem niż stały krok",
+                "ziarna z mniejszym błędem",
                 "liczba ziaren",
                 "ocena",
             ],
@@ -367,14 +374,19 @@ def summary(comparison: Comparison) -> str:
         values = [*map(number, errors), number(movement, 1), number(calm, 1)]
         lines.append(f"{name:<36}" + "".join(f"{value:>15}" for value in values))
 
-    lines += ["", "Różnica błędu względem stałego kroku x 1000, w parach (minus: mniejszy błąd):"]
-    for name, key in comparison.reported.items():
-        if name == STEP:
-            continue
-        d = comparison.difference(key)
+    def difference_line(label: str, d: Difference) -> str:
         numbers = f"{number(d.mean):>7}, błąd standardowy {number(d.standard_error)}"
-        wins = f"lepsza w {d.wins} z {len(d.values)} ziaren"
-        lines.append(f"  {name:<34}{numbers}, {wins}: {d.verdict}")
+        return f"  {label:<34}{numbers}, lepsza w {d.wins} z {len(d.values)} ziaren: {d.verdict}"
+
+    lines += ["", "Różnica błędu względem stałego kroku x 1000, w parach (minus: mniejszy błąd):"]
+    for name in comparison.reported:
+        if name != STEP:
+            lines.append(difference_line(name, comparison.difference(name)))
+    lines += ["", f"{QP_BAYES} względem wersji, której wagi nie widzą korekty, x 1000, w parach:"]
+    versions = partial(comparison.difference, QP_BAYES, reference=QP_BAYES_UNSEEN)
+    after_change = versions(RELATION_SCENARIOS, result.after_change)
+    lines.append(difference_line("wszystkie scenariusze", versions()))
+    lines.append(difference_line("tuż po zmianie relacji", after_change))
     return "\n".join(lines)
 
 

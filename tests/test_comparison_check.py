@@ -136,7 +136,10 @@ def test_every_method_gets_its_own_best_setting_with_equally_weighted_scenarios(
     assert comparison.choices[QP_BAYES_UNSEEN].criterion == pytest.approx(2.75)
     # All settings of the other version are equally good, so the first one wins.
     assert comparison.choices[QP_BAYES].setting == method_keys(QP_BAYES, FUSION, GRIDS)[0]
-    assert comparison.difference(best).values == pytest.approx([-0.25])
+    assert comparison.difference(QP_BAYES_UNSEEN).values == pytest.approx([-0.25])
+    # Compared directly, the version with a view of the correction is worse by the same amount.
+    versions = comparison.difference(QP_BAYES, reference=QP_BAYES_UNSEEN)
+    assert versions.values == pytest.approx([0.25])
 
 
 def test_edges_are_reported_only_for_numbers():
@@ -222,13 +225,30 @@ def test_tables_agree_with_the_runs(checked, tmp_path):
         assert min(errors) == pytest.approx(float(rows[name]["średni błąd"]), abs=1e-6)
 
     differences = tables["differences.csv"]
-    assert len(differences) == (7 + 3 - 1) * (1 + len(SCENARIOS))
-    row = next(r for r in differences if r["metoda"] == LOSS and r["scenariusz"] == "both")
-    step = result.batch_errors(comparison.choices[STEP].setting, "both")[:, 8:24].mean(axis=1)
-    values = result.batch_errors(key, "both")[:, 8:24].mean(axis=1) - step
-    mean = float(row["średnia różnica względem stałego kroku"])
-    assert mean == pytest.approx(values.mean(), abs=1e-6)
-    assert int(row["ziarna z mniejszym błędem niż stały krok"]) == np.sum(values < 0)
+    # Nine methods against the constant step, and the two versions of QP-Bayes against each other.
+    assert len(differences) == (9 + 1) * (1 + len(SCENARIOS) + 1)
+
+    def seed_errors(name, scenario, batches):
+        errors = result.batch_errors(comparison.choices[name].setting, scenario)
+        return errors[:, batches].mean(axis=1)
+
+    def check_row(name, reference, area, values):
+        row = next(
+            r
+            for r in differences
+            if (r["metoda"], r["porównana z"], r["scenariusz"]) == (name, reference, area)
+        )
+        assert float(row["średnia różnica błędu"]) == pytest.approx(values.mean(), abs=1e-6)
+        assert int(row["ziarna z mniejszym błędem"]) == np.sum(values < 0)
+
+    scored, after = slice(8, 24), slice(14, 19)
+    values = seed_errors(LOSS, "both", scored) - seed_errors(STEP, "both", scored)
+    check_row(LOSS, STEP, "both", values)
+    values = [
+        seed_errors(QP_BAYES, s, after) - seed_errors(QP_BAYES_UNSEEN, s, after)
+        for s in RELATION_SCENARIOS
+    ]
+    check_row(QP_BAYES, QP_BAYES_UNSEEN, "tuż po zmianie relacji", np.mean(values, axis=0))
 
 
 def test_figures_and_summary_are_ready_to_read(checked, tmp_path):
