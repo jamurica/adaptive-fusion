@@ -1,0 +1,243 @@
+import csv
+from dataclasses import replace
+
+import numpy as np
+import pytest
+from test_fusion_check import FUSION, SETTINGS
+
+from adaptive_fusion import base_model_check, fusion_check
+from adaptive_fusion.comparison_check import (
+    BOA,
+    DMA,
+    GRID_NAMES,
+    LOSS,
+    QP_BAYES,
+    QP_BAYES_UNSEEN,
+    RELATION_SCENARIOS,
+    STACKING,
+    STEP,
+    TUNED,
+    Comparison,
+    Difference,
+    MethodSetting,
+    build_all_methods,
+    make_method,
+    method_keys,
+    run_comparison,
+    save_figures,
+    save_tables,
+    summary,
+)
+from adaptive_fusion.config import MethodGrids
+from adaptive_fusion.fusion_check import EQUAL, FIXED, SHARE, WITH, FusionResult, Key, MethodRun
+from adaptive_fusion.synthetic import SCENARIOS, generate
+
+GRIDS = MethodGrids(
+    stacking={"inputs": ["probability", "logit"], "C": [1]},
+    loss_weighting={"window": [2], "power": [5, 20]},
+    dma={"forgetting": [0.9], "switching": [False, True]},
+    qp_bayes={"drift": [0.001, 0.01], "start_variance": [0.1]},
+    boa={"forgetting": [0, 0.1], "fixed_share": [0.02]},
+)
+
+
+@pytest.fixture(scope="module")
+def checked():
+    """Run the whole comparison on small data and record the seeds it generates."""
+    used_seeds = set()
+
+    def recorded_generate(scenario, settings, seed):
+        used_seeds.add(seed)
+        return generate(scenario, settings, seed)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(base_model_check, "generate", recorded_generate)
+        patch.setattr(fusion_check, "generate", recorded_generate)
+        # The small MLP has only 50 iterations, so its warnings are expected.
+        with pytest.warns(match="Maximum iterations"):
+            comparison = run_comparison(SETTINGS, FUSION, GRIDS)
+    return comparison, used_seeds
+
+
+def read_table(path):
+    with open(path, encoding="utf-8-sig", newline="") as file:
+        return list(csv.DictReader(file))
+
+
+# --- Settings and differences, on numbers written by hand ---
+
+
+def test_names_of_settings_are_readable():
+    setting = MethodSetting(DMA, (("forgetting", 0.9), ("switching", True)))
+    assert str(setting) == "DMA: zapominanie 0,9, przełączanie tak"
+    setting = MethodSetting(QP_BAYES, (("drift", 0.0001), ("start_variance", 0.1)))
+    assert str(setting) == "QP-Bayes: r 0,0001, s0 0,1"
+    # 0 and 1 are equal to False and True in Python, but they are numbers here.
+    setting = MethodSetting(BOA, (("forgetting", 0), ("fixed_share", 0.02)))
+    assert str(setting) == "BOA: zapominanie 0, stały udział 0,02"
+    setting = MethodSetting(STACKING, (("inputs", "logit"), ("C", 1)))
+    assert str(setting) == "stacking: wejście logity, C 1"
+
+
+def test_only_one_version_of_qp_bayes_sees_the_correction():
+    parameters = (("drift", 0.01), ("start_variance", 0.1))
+    assert make_method(MethodSetting(QP_BAYES, parameters), 8).see_correction
+    assert not make_method(MethodSetting(QP_BAYES_UNSEEN, parameters), 8).see_correction
+
+
+@pytest.mark.parametrize(
+    ("values", "wins", "verdict"),
+    [
+        ([-1.0] * 9 + [-1.1], 10, "wyraźnie mniejszy błąd"),
+        ([1.0] * 9 + [1.1], 0, "wyraźnie większy błąd"),
+        ([-1.0, 1.0] * 5, 5, "brak wyraźnej różnicy"),
+        # The interval leaves out zero, but only 7 of 10 seeds are better.
+        ([-1.0] * 7 + [0.1] * 3, 7, "brak wyraźnej różnicy"),
+        # 9 of 10 seeds are better, but one large loss makes the mean uncertain.
+        ([-1.0] * 9 + [8.0], 9, "brak wyraźnej różnicy"),
+    ],
+)
+def test_clear_difference_needs_the_interval_and_the_seeds(values, wins, verdict):
+    difference = Difference(np.array(values))
+    assert (difference.wins, difference.verdict) == (wins, verdict)
+
+
+def test_standard_error_matches_hand_calculation():
+    # Deviations from the mean 2 are -1, 0 and 1, so the standard deviation is 1.
+    difference = Difference(np.array([1.0, 2.0, 3.0]))
+    assert difference.mean == 2
+    assert difference.standard_error == pytest.approx(1 / np.sqrt(3))
+
+
+def made_up_comparison(errors_of, grids=GRIDS):
+    """Return a comparison of one seed, in which errors_of(key, scenario) is the error."""
+    keys = [key for name in TUNED for key in method_keys(name, FUSION, grids)]
+    keys += [Key(WITH, name) for name in (*fusion_check.SHORT_NAMES, EQUAL, FIXED)]
+    weights = np.full((3, 4), 0.25)
+    seed = {
+        # The first batch is not scored, so its error must have no influence.
+        s: {key: MethodRun(np.array([999.0] + [errors_of(key, s)] * 2), weights) for key in keys}
+        for s in SCENARIOS
+    }
+    result = FusionResult((1,), [seed], slice(1, 3), slice(2, 3), FUSION)
+    return Comparison(result, grids)
+
+
+def test_every_method_gets_its_own_best_setting_with_equally_weighted_scenarios():
+    best = Key(WITH, MethodSetting(QP_BAYES_UNSEEN, (("drift", 0.01), ("start_variance", 0.1))))
+
+    def errors(key, scenario):
+        if key == best:
+            return 1.0 if scenario == "class_share" else 3.0  # the mean is 2.75
+        return 3.0 if key.method not in fusion_check.SHORT_NAMES else 5.0
+
+    comparison = made_up_comparison(errors)
+    assert comparison.choices[QP_BAYES_UNSEEN].setting == best
+    assert comparison.choices[QP_BAYES_UNSEEN].criterion == pytest.approx(2.75)
+    # All settings of the other version are equally good, so the first one wins.
+    assert comparison.choices[QP_BAYES].setting == method_keys(QP_BAYES, FUSION, GRIDS)[0]
+    assert comparison.difference(best).values == pytest.approx([-0.25])
+
+
+def test_edges_are_reported_only_for_numbers():
+    comparison = made_up_comparison(lambda key, scenario: 1.0)
+    # The first setting of every grid wins. Lists with one value have no edges.
+    assert comparison.edges(STACKING) == []
+    assert comparison.edges(DMA) == []
+    assert comparison.edges(BOA) == ["zapominanie (siatka ma tylko dwie wartości)"]
+    wider = replace(GRIDS, boa={"forgetting": [0, 0.1, 0.2], "fixed_share": [0.02]})
+    assert made_up_comparison(lambda key, scenario: 1.0, wider).edges(BOA) == ["zapominanie"]
+
+
+# --- The whole comparison on small data ---
+
+
+def test_only_development_seeds_are_used(checked):
+    comparison, used_seeds = checked
+    assert used_seeds == {1, 2}
+    assert comparison.result.seeds == (1, 2)
+
+
+def test_every_setting_is_run_and_only_stacking_has_no_weights(checked):
+    comparison, _ = checked
+    # Four models, equal and fixed weights, 2 settings of each of the 7 methods, class share.
+    assert len(build_all_methods(SETTINGS, FUSION, GRIDS)) == 4 + 2 + 7 * 2
+    for runs in comparison.result.runs:
+        for scenario in SCENARIOS:
+            assert len(runs[scenario]) == 4 + 2 + 7 * 2 + 1
+            for key, method in runs[scenario].items():
+                stacked = isinstance(key.method, MethodSetting) and key.method.method == STACKING
+                assert (method.weights is None) == (stacked or key.method == SHARE)
+                assert np.all(np.isfinite(method.errors))
+
+
+def test_earlier_methods_have_the_same_errors_as_in_the_earlier_check(checked):
+    comparison, _ = checked
+    with pytest.warns(match="Maximum iterations"):
+        earlier = fusion_check.run_check(SETTINGS, FUSION)
+    keys = [key for key in comparison.result.runs[0]["both"] if key in earlier.runs[0]["both"]]
+    assert len(keys) == 4 + 2 + 2 + 1
+    for key in keys:
+        for scenario in SCENARIOS:
+            np.testing.assert_array_equal(
+                comparison.result.batch_errors(key, scenario), earlier.batch_errors(key, scenario)
+            )
+    assert comparison.choices[STEP].setting == earlier.step
+
+
+def test_all_methods_agree_before_the_change(checked):
+    comparison, _ = checked
+    for scenario in SCENARIOS:
+        for key in comparison.reported.values():
+            np.testing.assert_array_equal(
+                comparison.result.batch_errors(key, scenario)[:, :14],
+                comparison.result.batch_errors(key, "no_drift")[:, :14],
+            )
+
+
+def test_tables_agree_with_the_runs(checked, tmp_path):
+    comparison, _ = checked
+    tables = {path.name: read_table(path) for path in save_tables(comparison, tmp_path)}
+
+    rows = {row["metoda"]: row for row in tables["comparison.csv"]}
+    assert len(rows) == 7 + 3
+    result, key = comparison.result, comparison.choices[LOSS].setting
+    scored = {s: result.batch_errors(key, s)[:, 8:24].mean() for s in SCENARIOS}
+    after = {s: result.batch_errors(key, s)[:, 14:19].mean() for s in SCENARIOS}
+    row = {name: float(value) for name, value in rows[LOSS].items() if name != "metoda"}
+    assert row["both"] == pytest.approx(scored["both"], abs=1e-6)
+    assert row["średni błąd"] == pytest.approx(np.mean(list(scored.values())), abs=1e-6)
+    relation = np.mean([after[s] for s in RELATION_SCENARIOS])
+    assert row["błąd tuż po zmianie relacji"] == pytest.approx(relation, abs=1e-6)
+    assert row["błąd tuż po zmianie class_share"] == pytest.approx(after["class_share"], abs=1e-6)
+    movement = result.movement(key, "no_drift").mean()
+    assert row["ruch wag, no_drift"] == pytest.approx(movement, abs=1e-6)
+    assert rows[STACKING]["ruch wag, średnio"] == "nan"
+    assert float(rows[EQUAL]["ruch wag, średnio"]) == 0
+
+    assert [row["metoda"] for row in tables["settings.csv"]] == list(TUNED)
+    assert len(tables["grids.csv"]) == 2 * len(TUNED)
+    for name in GRID_NAMES:
+        errors = [float(r["średni błąd"]) for r in tables["grids.csv"] if r["metoda"] == name]
+        assert min(errors) == pytest.approx(float(rows[name]["średni błąd"]), abs=1e-6)
+
+    differences = tables["differences.csv"]
+    assert len(differences) == (7 + 3 - 1) * (1 + len(SCENARIOS))
+    row = next(r for r in differences if r["metoda"] == LOSS and r["scenariusz"] == "both")
+    step = result.batch_errors(comparison.choices[STEP].setting, "both")[:, 8:24].mean(axis=1)
+    values = result.batch_errors(key, "both")[:, 8:24].mean(axis=1) - step
+    mean = float(row["średnia różnica względem stałego kroku"])
+    assert mean == pytest.approx(values.mean(), abs=1e-6)
+    assert int(row["ziarna z mniejszym błędem niż stały krok"]) == np.sum(values < 0)
+
+
+def test_figures_and_summary_are_ready_to_read(checked, tmp_path):
+    comparison, _ = checked
+    paths = save_figures(comparison, SETTINGS, tmp_path)
+    assert [path.name for path in paths] == ["error_and_movement.png", "weights_concept_sudden.png"]
+    assert all(path.stat().st_size > 0 for path in paths)
+
+    text = summary(comparison)
+    for name in comparison.reported:
+        assert name in text
+    assert "Ziarna rozwojowe: 1-2" in text

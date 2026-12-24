@@ -114,20 +114,23 @@ class MethodRun:
 
 
 def evaluate_seed(
-    seed: int, settings: Settings, fusion: FusionSettings, chosen: dict[str, dict]
+    seed: int, settings: Settings, fusion: FusionSettings, chosen: dict[str, dict], build
 ) -> dict[str, dict[Key, MethodRun]]:
-    """Fit the base models once and run every method in all scenarios."""
+    """Fit the base models once and run every method in all scenarios.
+
+    build returns the methods for the given settings, like build_methods.
+    """
     data = generate("no_drift", settings.synthetic, seed)
     models = fit_models(data.X, data.y, data.model_columns, settings.periods, chosen, seed)
     return {
         scenario: _evaluate_scenario(
-            generate(scenario, settings.synthetic, seed), models, settings, fusion
+            generate(scenario, settings.synthetic, seed), models, settings, fusion, build
         )
         for scenario in SCENARIOS
     }
 
 
-def _evaluate_scenario(data, models, settings: Settings, fusion: FusionSettings):
+def _evaluate_scenario(data, models, settings: Settings, fusion: FusionSettings, build):
     stream = build_stream(models, data.X, data.y)
     p = data.p[settings.periods.after_training]  # the true p never enters the Stream
 
@@ -136,10 +139,11 @@ def _evaluate_scenario(data, models, settings: Settings, fusion: FusionSettings)
         return ((p_hat - p) ** 2).reshape(-1, settings.synthetic.batch_size).mean(axis=1)
 
     runs = {}
-    for key, (method, correction) in build_methods(settings, fusion).items():
+    for key, (method, correction) in build(settings, fusion).items():
         result = run(stream, method, correction, settings.config)
         fitted = np.array(correction.fitted) if isinstance(correction, PlattCorrection) else None
-        runs[key] = MethodRun(batch_errors(result.corrected), result.weights, fitted)
+        weights = result.weights if method.has_weights else None
+        runs[key] = MethodRun(batch_errors(result.corrected), weights, fitted)
     share = past_class_share(stream, models.y_training, settings.config)
     runs[Key(WITHOUT, SHARE)] = MethodRun(batch_errors(share))
     return runs
@@ -256,15 +260,17 @@ class FusionResult:
         return min(keys, key=lambda key: self.mean_error(key, scenarios))
 
 
-def run_check(settings: Settings, fusion: FusionSettings, workers: int = 1) -> FusionResult:
+def run_check(
+    settings: Settings, fusion: FusionSettings, workers: int = 1, build=build_methods
+) -> FusionResult:
     """Run every method for all development seeds, in several processes if workers > 1."""
     if workers == 1:
-        return _run_check(settings, fusion, map)
+        return _run_check(settings, fusion, build, map)
     with ProcessPoolExecutor(workers) as pool:
-        return _run_check(settings, fusion, pool.map)
+        return _run_check(settings, fusion, build, pool.map)
 
 
-def _run_check(settings: Settings, fusion: FusionSettings, map_function) -> FusionResult:
+def _run_check(settings: Settings, fusion: FusionSettings, build, map_function) -> FusionResult:
     periods, change = settings.periods, settings.synthetic.change_batch
     first, last = fusion.first_scored_batch, fusion.last_scored_batch
     reaction_end = change + fusion.batches_after_change - 1
@@ -281,7 +287,7 @@ def _run_check(settings: Settings, fusion: FusionSettings, map_function) -> Fusi
     # The settings of the base models are chosen exactly as in base_model_check.
     scores = list(map_function(partial(score_seed, settings=settings), seeds))
     chosen = choose_settings(scores, settings.grids)
-    evaluate = partial(evaluate_seed, settings=settings, fusion=fusion, chosen=chosen)
+    evaluate = partial(evaluate_seed, settings=settings, fusion=fusion, chosen=chosen, build=build)
     runs = list(map_function(evaluate, seeds))
     return FusionResult(tuple(seeds), runs, scored, after_change, fusion)
 
@@ -412,6 +418,11 @@ def save_tables(result: FusionResult, output_dir: Path) -> list[Path]:
             _parameter_rows(result),
         ),
     }
+    return write_tables(tables, output_dir)
+
+
+def write_tables(tables: dict[str, tuple[list, list]], output_dir: Path) -> list[Path]:
+    """Save every table, given as a header and rows, under its file name."""
     output_dir.mkdir(parents=True, exist_ok=True)
     paths = []
     for name, (header, rows) in tables.items():
@@ -484,15 +495,18 @@ def summary(result: FusionResult) -> str:
     return "\n".join(lines)
 
 
+def default_workers(settings: Settings) -> int:
+    """Return half of the processors, so that the computer stays usable."""
+    return min(len(settings.seeds.development), max(1, (os.cpu_count() or 2) // 2))
+
+
 def main(
     config_path: Path = CONFIG_PATH, output_dir: Path = OUTPUT_DIR, workers: int | None = None
 ) -> FusionResult:
     """Run the check, save the tables and figures, and print a summary."""
     start = time.perf_counter()
     settings, fusion = load_settings(config_path), load_fusion_settings(config_path)
-    if workers is None:
-        # Half of the processors, so that the computer stays usable.
-        workers = min(len(settings.seeds.development), max(1, (os.cpu_count() or 2) // 2))
+    workers = workers or default_workers(settings)
     result = run_check(settings, fusion, workers)
     save_tables(result, output_dir)
     save_figures(result, settings, output_dir)
