@@ -26,7 +26,9 @@ from adaptive_fusion.comparison_check import (
     run_comparison,
     save_figures,
     save_tables,
+    setting_edges,
     summary,
+    unfinished_lines,
 )
 from adaptive_fusion.config import MethodGrids
 from adaptive_fusion.fusion_check import EQUAL, FIXED, SHARE, WITH, FusionResult, Key, MethodRun
@@ -147,9 +149,43 @@ def test_edges_are_reported_only_for_numbers():
     # The first setting of every grid wins. Lists with one value have no edges.
     assert comparison.edges(STACKING) == []
     assert comparison.edges(DMA) == []
-    assert comparison.edges(BOA) == ["zapominanie (siatka ma tylko dwie wartości)"]
-    wider = replace(GRIDS, boa={"forgetting": [0, 0.1, 0.2], "fixed_share": [0.02]})
-    assert made_up_comparison(lambda key, scenario: 1.0, wider).edges(BOA) == ["zapominanie"]
+    assert comparison.edges(QP_BAYES) == ["r (siatka ma tylko dwie wartości)"]
+    wider = replace(GRIDS, qp_bayes={"drift": [0.001, 0.01, 0.1], "start_variance": [0.1]})
+    assert made_up_comparison(lambda key, scenario: 1.0, wider).edges(QP_BAYES) == ["r"]
+
+
+@pytest.mark.parametrize(
+    ("name", "limit", "edge"),
+    [
+        (DMA, ("forgetting", 1), ("forgetting", 0.5)),
+        (QP_BAYES, ("drift", 0), ("drift", 0.1)),
+        (QP_BAYES_UNSEEN, ("drift", 0), ("drift", 0.1)),
+        (BOA, ("forgetting", 0), ("forgetting", 0.5)),
+    ],
+)
+def test_natural_limits_are_not_edges(name, limit, edge):
+    grids = replace(
+        GRIDS,
+        dma={"forgetting": [0.5, 0.9, 1], "switching": [False]},
+        qp_bayes={"drift": [0, 0.01, 0.1], "start_variance": [0.1]},
+        boa={"forgetting": [0, 0.1, 0.5], "fixed_share": [0.02]},
+    )
+    assert setting_edges(name, MethodSetting(name, (limit,)), FUSION, grids) == []
+    assert len(setting_edges(name, MethodSetting(name, (edge,)), FUSION, grids)) == 1
+
+
+def test_fits_that_did_not_converge_are_counted_and_named():
+    comparison = made_up_comparison(lambda key, scenario: 1.0)
+    first, second = method_keys(STACKING, FUSION, GRIDS)
+    runs = comparison.result.runs[0]
+    for scenario in ("both", "no_drift"):
+        runs[scenario][second] = replace(runs[scenario][second], converged=False)
+    counts = {str(key.method): comparison.unfinished(key) for key in (first, second)}
+    assert list(counts.values()) == [0, 2]
+    assert unfinished_lines(counts, 8) == [
+        "Niezbieżne dopasowania stackingu: 2 z 16",
+        "  stacking: wejście logity, C 1: 2 z 8",
+    ]
 
 
 # --- The whole comparison on small data ---

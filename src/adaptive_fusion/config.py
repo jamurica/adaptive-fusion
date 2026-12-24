@@ -269,7 +269,7 @@ METHOD_PARAMETERS = {
     "stacking": {"inputs": _check_input, "C": _check_positive},
     "loss_weighting": {"window": _check_count, "power": _check_positive},
     "dma": {"forgetting": _check_forgetting, "switching": _check_switch},
-    "qp_bayes": {"drift": _check_positive, "start_variance": _check_positive},
+    "qp_bayes": {"drift": _check_not_negative, "start_variance": _check_positive},
     "boa": {"forgetting": _check_part, "fixed_share": _check_part},
 }
 

@@ -1,4 +1,5 @@
 import math
+from itertools import product
 from pathlib import Path
 
 import pytest
@@ -56,8 +57,8 @@ FUSION = {
     "first_scored_batch": 120,
     "last_scored_batch": 199,
     "batches_after_change": 20,
-    "constant_step_windows": [2, 4, 8],
-    "constant_step_sizes": [0.05, 0.1, 0.2, 0.5],
+    "constant_step_windows": [2, 4, 8, 32],
+    "constant_step_sizes": [0.01, 0.02, 0.05, 0.1, 0.2, 0.5],
 }
 
 
@@ -246,6 +247,26 @@ def test_wrong_fusion_settings_are_rejected(values, message):
 
 
 METHOD_GRIDS = {
+    "stacking": {
+        "inputs": ["probability", "logit"],
+        "C": [1e-5, 1e-4, 1e-3, 1e-2, 1e-1, 1, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6],
+    },
+    "loss_weighting": {"window": [4, 8, 16, 32], "power": [10, 20, 40, 80, 160, 320]},
+    "dma": {
+        "forgetting": [0.5, 0.7, 0.8, 0.9, 0.95, 0.97, 0.98, 0.99, 0.995, 0.998, 0.999, 1],
+        "switching": [False, True],
+    },
+    "qp_bayes": {
+        "drift": [0, 1e-6, 3e-6, 1e-5, 3e-5, 1e-4, 3e-4, 1e-3, 3e-3, 1e-2, 3e-2, 0.1],
+        "start_variance": [0.01, 0.1],
+    },
+    "boa": {
+        "forgetting": [0, 0.003, 0.01, 0.02, 0.03, 0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5],
+        "fixed_share": [0, 0.02],
+    },
+}
+# The first grids, with 12 settings per method.
+OLD_GRIDS = {
     "stacking": {"inputs": ["probability", "logit"], "C": [0.001, 0.01, 0.1, 1, 10, 100]},
     "loss_weighting": {"window": [4, 8, 16], "power": [20, 40, 80, 160]},
     "dma": {"forgetting": [0.5, 0.7, 0.8, 0.9, 0.95, 0.99], "switching": [False, True]},
@@ -257,10 +278,26 @@ METHOD_GRIDS = {
 }
 
 
-def test_default_method_grids_are_loaded_and_have_12_settings_each():
+def grid_points(grid):
+    return set(product(*grid.values()))
+
+
+def test_default_method_grids_have_24_settings_and_contain_every_old_one():
     assert load_method_grids(DEFAULT_CONFIG) == MethodGrids(**METHOD_GRIDS)
-    for grid in METHOD_GRIDS.values():
-        assert math.prod(len(values) for values in grid.values()) == 12
+    for name, grid in METHOD_GRIDS.items():
+        assert len(grid_points(grid)) == math.prod(len(values) for values in grid.values()) == 24
+        assert len(grid_points(OLD_GRIDS[name])) == 12
+        assert grid_points(OLD_GRIDS[name]) < grid_points(grid)
+    # Without forgetting there is nothing to switch, so two settings of DMA are the same method.
+    different = {(g, switching and g < 1) for g, switching in grid_points(METHOD_GRIDS["dma"])}
+    assert len(different) == 23
+
+
+def test_the_constant_step_has_24_settings_with_every_old_one():
+    fusion = load_fusion_settings(DEFAULT_CONFIG)
+    grid = set(product(fusion.constant_step_windows, fusion.constant_step_sizes))
+    assert len(grid) == 24
+    assert set(product([2, 4, 8], [0.05, 0.1, 0.2, 0.5])) < grid
 
 
 @pytest.mark.parametrize(
@@ -272,7 +309,8 @@ def test_default_method_grids_are_loaded_and_have_12_settings_each():
         ("loss_weighting", {"power": []}, "loss_weighting.power must be a non-empty list"),
         ("dma", {"forgetting": [1.1]}, r"dma.forgetting must lie in \(0, 1\]"),
         ("dma", {"switching": [1]}, "dma.switching must be true or false"),
-        ("qp_bayes", {"drift": [0]}, "qp_bayes.drift must be positive"),
+        ("qp_bayes", {"drift": [-0.1]}, "qp_bayes.drift must not be negative"),
+        ("qp_bayes", {"start_variance": [0]}, "qp_bayes.start_variance must be positive"),
         ("boa", {"forgetting": [1]}, r"boa.forgetting must lie in \[0, 1\)"),
         ("boa", {"share": [0]}, r"unknown \[comparison.boa\] fields: share"),
     ],

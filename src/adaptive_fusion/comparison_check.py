@@ -1,6 +1,6 @@
 """Compare the constant step with methods from literature in all scenarios.
 
-Every method has 12 settings and the best one is chosen on the same runs, so all errors of tuned
+Every method has 24 settings and the best one is chosen on the same runs, so all errors of tuned
 methods are slightly optimistic. The final comparison needs the test seeds.
 
 Run: python -m adaptive_fusion.comparison_check
@@ -41,6 +41,7 @@ from adaptive_fusion.fusion_check import (
     Choice,
     FusionResult,
     Key,
+    StepSetting,
     build_methods,
     choose_setting,
     default_workers,
@@ -69,6 +70,14 @@ GRID_NAMES = {
     BOA: "boa",
 }
 TUNED = (STEP, *GRID_NAMES)
+# Values at which a parameter stops working: nothing drifts and nothing is forgotten. They end the
+# grid because there is nothing beyond them, so they are not reported as its edges.
+NATURAL_LIMITS = {
+    (DMA, "forgetting"): 1,
+    (QP_BAYES, "drift"): 0,
+    (QP_BAYES_UNSEEN, "drift"): 0,
+    (BOA, "forgetting"): 0,
+}
 
 # Polish names for the reader of the tables.
 PARAMETERS = {
@@ -118,6 +127,29 @@ def method_keys(name: str, fusion: FusionSettings, grids: MethodGrids) -> list[K
         return [Key(WITH, setting) for setting in step_grid(fusion)]
     settings = grid_settings(grids, GRID_NAMES[name])
     return [Key(WITH, MethodSetting(name, tuple(setting.items()))) for setting in settings]
+
+
+def setting_edges(
+    name: str, setting: MethodSetting | StepSetting, fusion: FusionSettings, grids: MethodGrids
+) -> list[str]:
+    """Return the numeric parameters with the smallest or largest value tried.
+
+    With two values both of them lie at the edge, so this is said next to the parameter. Natural
+    limits are not edges.
+    """
+    if name == STEP:
+        return grid_edges(setting, fusion)
+    grid, edges = getattr(grids, GRID_NAMES[name]), []
+    for parameter, value in setting.parameters:
+        values = grid[parameter]
+        if isinstance(value, bool | str) or len(values) == 1:
+            continue
+        if value == NATURAL_LIMITS.get((name, parameter)):
+            continue
+        if value in (min(values), max(values)):
+            note = " (siatka ma tylko dwie wartości)" if len(values) == 2 else ""
+            edges.append(PARAMETERS.get(parameter, parameter) + note)
+    return edges
 
 
 def make_method(setting: MethodSetting, n_tuning_batches: int) -> WeightingMethod:
@@ -209,22 +241,13 @@ class Comparison:
         }
 
     def edges(self, name: str) -> list[str]:
-        """Return the numeric parameters with the smallest or largest value tried.
-
-        With two values both of them lie at the edge, so this is said next to the parameter.
-        """
+        """Return the parameters of the chosen setting that lie at the edge of the grid."""
         setting = self.choices[name].setting.method
-        if name == STEP:
-            return grid_edges(setting, self.result.fusion)
-        grid, edges = getattr(self.grids, GRID_NAMES[name]), []
-        for parameter, value in setting.parameters:
-            values = grid[parameter]
-            if isinstance(value, bool | str) or len(values) == 1:
-                continue
-            if value in (min(values), max(values)):
-                note = " (siatka ma tylko dwie wartości)" if len(values) == 2 else ""
-                edges.append(PARAMETERS.get(parameter, parameter) + note)
-        return edges
+        return setting_edges(name, setting, self.result.fusion, self.grids)
+
+    def unfinished(self, key: Key) -> int:
+        """Return the number of runs in which a fit inside the method did not converge."""
+        return sum(not runs[s][key].converged for runs in self.result.runs for s in SCENARIOS)
 
     def error(self, key: Key, scenarios=SCENARIOS, batches: slice | None = None) -> float:
         return float(self._seed_errors(key, scenarios, batches).mean())
@@ -268,6 +291,7 @@ MAIN_COLUMNS = (
     "ruch wag, średnio",
     "ruch wag, no_drift",
 )
+UNFINISHED = "niezbieżne dopasowania"
 
 
 def run_comparison(
@@ -302,7 +326,8 @@ def save_tables(comparison: Comparison, output_dir: Path) -> list[Path]:
     grid_rows = []
     for name in TUNED:
         for key in method_keys(name, comparison.result.fusion, comparison.grids):
-            grid_rows.append([name, str(key.method), *comparison.main_row(key)])
+            row = [*comparison.main_row(key), comparison.unfinished(key)]
+            grid_rows.append([name, str(key.method), *row])
     tables = {
         "comparison.csv": (["metoda", *MAIN_COLUMNS], main_rows),
         "settings.csv": (
@@ -322,7 +347,7 @@ def save_tables(comparison: Comparison, output_dir: Path) -> list[Path]:
             ],
             difference_rows,
         ),
-        "grids.csv": (["metoda", "ustawienie", *MAIN_COLUMNS], grid_rows),
+        "grids.csv": (["metoda", "ustawienie", *MAIN_COLUMNS, UNFINISHED], grid_rows),
     }
     return write_tables(tables, output_dir)
 
@@ -352,6 +377,13 @@ def save_figures(comparison: Comparison, settings: Settings, output_dir: Path) -
     ]
 
 
+def unfinished_lines(counts: dict[str, int], n_runs: int) -> list[str]:
+    """Say which regressions of stacking did not converge. counts holds the runs per setting."""
+    total = len(counts) * n_runs
+    lines = [f"Niezbieżne dopasowania stackingu: {sum(counts.values())} z {total}"]
+    return lines + [f"  {name}: {n} z {n_runs}" for name, n in counts.items() if n]
+
+
 def summary(comparison: Comparison) -> str:
     """Return a short report in Polish. Errors are multiplied by 1000."""
 
@@ -363,6 +395,13 @@ def summary(comparison: Comparison) -> str:
     for name in TUNED:
         edges = ", ".join(comparison.edges(name)) or "brak"
         lines.append(f"  {comparison.choices[name].setting.method}  (na brzegu siatki: {edges})")
+    lines += unfinished_lines(
+        {
+            str(key.method): comparison.unfinished(key)
+            for key in method_keys(STACKING, fusion, comparison.grids)
+        },
+        len(result.seeds) * len(SCENARIOS),
+    )
 
     scored = f"{fusion.first_scored_batch}-{fusion.last_scored_batch}"
     lines += ["", f"Nadwyżka błędu x 1000, paczki {scored}. c_ to skrót od concept_"]

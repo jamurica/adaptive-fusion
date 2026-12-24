@@ -27,17 +27,17 @@ def linear_model(
 class QPBayes(WeightingMethod):
     """Keep a normal distribution of the best weights and update it with every batch.
 
-    drift: r, how much the best weights may change between two batches,
+    drift: r, how much the best weights may change between two batches, 0 if they never change,
     start_variance: s0, uncertainty of the equal weights at the start,
     see_correction: if False, the errors are p - y, as in the original method. The correction still
     works on the output.
     """
 
     def __init__(self, drift: float, start_variance: float, see_correction: bool = True):
-        if not (drift > 0 and start_variance > 0):
-            raise ValueError(
-                f"drift and start_variance must be positive, got {drift} and {start_variance}"
-            )
+        if not drift >= 0:
+            raise ValueError(f"drift must not be negative, got {drift}")
+        if not start_variance > 0:
+            raise ValueError(f"start_variance must be positive, got {start_variance}")
         self.drift = drift
         self.start_variance = start_variance
         self.see_correction = see_correction

@@ -20,16 +20,22 @@ from adaptive_fusion.stream import Stream
 # Typical settings and the most extreme ones of the grids.
 METHODS = {
     "constant step": partial(ConstantStep, 2, 0.5),
+    "constant step, slow": partial(ConstantStep, 32, 0.01),
     "loss weighting": partial(LossWeighting, 4, 20),
-    "loss weighting, high power": partial(LossWeighting, 4, 160),
+    "loss weighting, high power": partial(LossWeighting, 4, 320),
     "DMA": partial(DynamicModelAveraging, 0.5, switching=False),
     "DMA, slow": partial(DynamicModelAveraging, 0.99, switching=False),
     "DMA, switching": partial(DynamicModelAveraging, 0.5, switching=True),
+    "DMA, no forgetting": partial(DynamicModelAveraging, 1, switching=False),
+    "DMA, no forgetting, switching": partial(DynamicModelAveraging, 1, switching=True),
     "QP-Bayes": partial(QPBayes, 0.0001, 0.01),
-    "QP-Bayes, fast": partial(QPBayes, 0.03, 0.1),
-    "QP-Bayes, original": partial(QPBayes, 0.03, 0.1, see_correction=False),
+    "QP-Bayes, fast": partial(QPBayes, 0.1, 0.1),
+    "QP-Bayes, no drift": partial(QPBayes, 0, 0.1),
+    "QP-Bayes, no drift, low variance": partial(QPBayes, 0, 0.01),
+    "QP-Bayes, original": partial(QPBayes, 0.1, 0.1, see_correction=False),
+    "QP-Bayes, original, no drift": partial(QPBayes, 0, 0.1, see_correction=False),
     "BOA": partial(BernsteinOnlineAggregation, 0, 0),
-    "BOA, fast": partial(BernsteinOnlineAggregation, 0.2, 0.02),
+    "BOA, fast": partial(BernsteinOnlineAggregation, 0.5, 0.02),
 }
 all_methods = pytest.mark.parametrize("make_method", METHODS.values(), ids=METHODS)
 
@@ -74,6 +80,43 @@ def test_identical_models_keep_equal_weights(make_method, label_delay):
     stream = Stream(P=np.tile(p[:, None], (1, 4)), y=rng.random(1000) < p, X=np.zeros((1000, 1)))
     result = run(stream, make_method(), PlattCorrection(12), small_config(label_delay))
     np.testing.assert_allclose(result.weights, 0.25, atol=1e-9)
+
+
+def long_stream():
+    """Return 200 batches of 50 rows, in which the best of four models changes in the middle."""
+    rng = np.random.default_rng(0)
+    p = rng.uniform(0.02, 0.98, size=10_000)
+    noise = np.where(
+        np.arange(p.size)[:, None] < 5000, [0.02, 0.1, 0.2, 0.3], [0.3, 0.2, 0.1, 0.02]
+    )
+    P = np.clip(p[:, None] + noise * rng.normal(size=(p.size, 4)), 0, 1)
+    return Stream(P=P, y=rng.random(p.size) < p, X=np.zeros((p.size, 1)))
+
+
+NO_FORGETTING = [name for name in METHODS if "no drift" in name or "no forgetting" in name]
+
+
+@pytest.mark.parametrize("name", [*NO_FORGETTING, "BOA"])
+def test_methods_that_never_forget_give_proper_weights_over_a_long_run(name):
+    config = Config(seed=0, batch_size=50)
+    with np.errstate(divide="raise", over="raise", invalid="raise"):
+        result = run(long_stream(), METHODS[name](), PlattCorrection(12), config)
+    assert len(result.weights) == 200
+    for weights in result.weights:
+        check_weights(weights, 4)
+    assert np.all(np.isfinite(result.corrected))
+    # The weights really react to the data, so the checks above are not empty.
+    assert np.ptp(result.weights, axis=0).max() > 0.1
+
+
+def test_switching_changes_nothing_without_forgetting():
+    config = Config(seed=0, batch_size=50)
+    constant, switching = (
+        run(long_stream(), DynamicModelAveraging(1, s), PlattCorrection(12), config)
+        for s in (False, True)
+    )
+    np.testing.assert_array_equal(constant.weights, switching.weights)
+    np.testing.assert_array_equal(constant.corrected, switching.corrected)
 
 
 # --- Every revealed batch enters the state exactly once ---

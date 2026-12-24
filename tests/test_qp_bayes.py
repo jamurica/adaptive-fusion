@@ -96,7 +96,14 @@ def test_original_version_ignores_the_correction():
     assert not np.allclose(seeing, plain)
 
 
-@pytest.mark.parametrize(("drift", "start_variance"), [(0, 0.1), (0.1, 0), (float("nan"), 0.1)])
-def test_impossible_settings_are_rejected(drift, start_variance):
-    with pytest.raises(ValueError, match="drift and start_variance must be positive"):
+@pytest.mark.parametrize(
+    ("drift", "start_variance", "message"),
+    [
+        (-0.1, 0.1, "drift must not be negative"),
+        (float("nan"), 0.1, "drift must not be negative"),
+        (0.1, 0, "start_variance must be positive"),
+    ],
+)
+def test_impossible_settings_are_rejected(drift, start_variance, message):
+    with pytest.raises(ValueError, match=message):
         QPBayes(drift, start_variance)
