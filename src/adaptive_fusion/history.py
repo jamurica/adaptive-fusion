@@ -1,5 +1,6 @@
 """What a method may see: processed batches, and labels only after they are revealed."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
@@ -24,9 +25,14 @@ class ProcessedBatch:
 
 
 class History:
-    """Processed batches in time order. All stored arrays are read-only copies."""
+    """Processed batches in time order. All stored arrays are read-only copies.
 
-    def __init__(self):
+    combine(P, weights) is the way in which the method combines the base models now. The correction
+    uses it to recalculate the batches in its window. The default is the weighted mean.
+    """
+
+    def __init__(self, combine: Callable[[np.ndarray, np.ndarray], np.ndarray] = np.matmul):
+        self.combine = combine
         self._batches: list[ProcessedBatch] = []
         self._labels: list[np.ndarray] = []  # position i holds the labels of batch i
 

@@ -66,29 +66,33 @@ def test_regression_does_not_depend_on_later_labels():
 
 
 @pytest.mark.parametrize("label_delay", [0, 2])
-def test_correction_learns_from_the_predictions_that_were_really_made(label_delay):
-    # The window of 3 batches holds equal weights, then both kinds of predictions, then only the
-    # regression. Older batches must never be recalculated with the new regression.
+def test_correction_recalculates_its_window_with_the_current_way_of_combining(label_delay):
+    # Equal weights are the way of combining until the last tuning batch is revealed. From then on
+    # it is the regression, also for the older batches in the window of 3.
     stream, window = make_stream(), 3
     correction = PlattCorrection(window)
     result, method = run_stacking(stream, label_delay=label_delay, correction=correction)
-    recalculated = method.combine(stream.P, np.full(3, 1 / 3))
+    equal, regression = stream.P.mean(axis=1), method.combine(stream.P, np.full(3, 1 / 3))
 
     n_revealed = 8 - label_delay
     assert len(correction.fitted) == n_revealed
-    mixed = 0
+    recalculated = 0
     for newest in range(n_revealed):
         known = slice(max(0, newest - window + 1) * BATCH_SIZE, (newest + 1) * BATCH_SIZE)
-        expected = fit_platt(result.fused[known], stream.y[known])
+        q = equal if newest < TUNING - 1 else regression
+        expected = pytest.approx(fit_platt(q[known], stream.y[known]))
         assert correction.fitted[newest] == expected, f"labels up to batch {newest}"
-        if newest >= TUNING - 1 and not np.allclose(result.fused[known], recalculated[known]):
-            assert correction.fitted[newest] != fit_platt(recalculated[known], stream.y[known])
-            mixed += 1
-    # For at least window batches after the fit the two rules differ, so the test is not empty.
-    assert mixed >= window
+        if not np.allclose(result.fused[known], q[known]):
+            assert correction.fitted[newest] != pytest.approx(
+                fit_platt(result.fused[known], stream.y[known])
+            )
+            recalculated += 1
+    # The window holds predictions made with equal weights for at least window fits after the
+    # regression, so the test is not empty.
+    assert recalculated >= window
 
 
-def test_methods_with_weights_are_still_corrected_with_the_new_weights():
+def test_methods_with_weights_are_corrected_with_the_new_weights():
     stream, correction = make_stream(), PlattCorrection(3)
     result = run(stream, LossWeighting(2, 5), correction, Config(seed=0, batch_size=BATCH_SIZE))
     known = slice(4 * BATCH_SIZE, 7 * BATCH_SIZE)  # revealed when batch 7 is predicted

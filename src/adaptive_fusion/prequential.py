@@ -26,7 +26,7 @@ def run(
     """Pass the stream through the method batch by batch, in time order."""
     batches = list(iter_batches(stream, config.batch_size))
     n_models = stream.P.shape[1]
-    history = History()
+    history = History(method.combine)
 
     weights = _checked_weights(method.start(n_models), n_models)
     correction.start()
@@ -47,7 +47,7 @@ def run(
 
         # d. Prepare the weights and the correction for batch t + 1.
         weights = _checked_weights(method.update(weights, history, correction), n_models)
-        correction.refit(history, weights if method.has_weights else None)
+        correction.refit(history, weights)
 
     processed = [history.batch(t) for t in range(len(history))]
     return RunResult(

@@ -835,10 +835,10 @@ bramki, a nie autorska część pracy.
 - Każda ma 12 ustawień. Wspólne ustawienie dla wszystkich scenariuszy jest wybierane tak samo jak dla stałego kroku.
 - DMA, QP-Bayes i BOA pamiętają przeszłość w swoim stanie. Każda ujawniona paczka wchodzi do niego dokładnie raz i po
   kolei, także przy opóźnionych etykietach.
-- **Na czym uczy się korekta.** Dla metod z wagami $q$ z ostatnich 12 paczek jest liczone od nowa z nowych wag, tak jak
-  w części [Korekta kalibracji](#4-korekta-kalibracji). Stacking nie ma wag, więc jego korekta uczy się na prognozach,
-  które naprawdę podał: ze średniej z równymi wagami przed dopasowaniem regresji i z samej regresji po nim. Stare
-  paczki nie są przeliczane nową regresją.
+- **Na czym uczy się korekta.** Zasada jest jedna dla wszystkich metod: $q$ z ostatnich 12 paczek jest liczone od nowa
+  obecnym sposobem łączenia modeli, tak jak w części [Korekta kalibracji](#4-korekta-kalibracji). Dla metod z wagami to
+  średnia z nowymi wagami. Dla stackingu to średnia z równymi wagami, a od chwili dopasowania regresji sama regresja,
+  także dla starszych paczek w oknie.
 
 W czterech metodach poniżej $w_{prev}$ to wagi sprzed aktualizacji, a „paczka” to najnowsza ujawniona paczka.
 
@@ -989,7 +989,7 @@ i Ziela (2023), którzy opisują także zapominanie i stały udział.
 
 | Element | Miejsce | Testy |
 |---|---|---|
-| stacking | `Stacking` w `stacking.py` | `tests/test_stacking.py`: zerowy gradient w znalezionym punkcie, brak zmian po paczce 119, niezależność od późniejszych etykiet, korekta uczona na prognozach naprawdę podanych |
+| stacking | `Stacking` w `stacking.py` | `tests/test_stacking.py`: zerowy gradient w znalezionym punkcie, brak zmian po paczce 119, niezależność od późniejszych etykiet, korekta przelicza całe okno obecnym sposobem łączenia |
 | ważenie według straty | `LossWeighting` w `loss_weighting.py` | `tests/test_loss_weighting.py`: ręczny przykład, duże potęgi, model bez błędu |
 | DMA | `dma_update`, `DynamicModelAveraging` w `dma.py` | `tests/test_dma.py`: ręczny przykład, przełączanie, remisy, dodawana stała |
 | QP-Bayes, obie wersje | `linear_model`, `QPBayes` w `qp_bayes.py` | `tests/test_qp_bayes.py`: ręczny przykład, zgodność ze stałym krokiem i z filtrem Kalmana na losowych danych |
@@ -1040,7 +1040,7 @@ i `concept_partial`. Stacking nie ma wag, więc nie ma też ich ruchu.
 | Metoda | Średni błąd | Tuż po zmianie relacji | Tuż po zmianie `class_share` | Ruch wag, średnio | Ruch wag, `no_drift` |
 |---|---|---|---|---|---|
 | stały krok | 3,08 | 3,89 | 14,23 | 4,62 | 4,26 |
-| stacking | 6,68 | 10,21 | 14,83 | - | - |
+| stacking | 6,59 | 10,21 | 14,83 | - | - |
 | ważenie według straty | 3,17 | 4,71 | 13,99 | 6,60 | 6,25 |
 | DMA | 2,96 | 4,16 | 13,78 | 4,27 | 2,80 |
 | QP-Bayes | 2,97 | 3,68 | 13,97 | 6,91 | 6,57 |
@@ -1055,7 +1055,7 @@ Błąd w każdym scenariuszu:
 | Metoda | `no_drift` | `unused_feature` | `data_drift` | `concept_sudden` | `concept_gradual` | `both` | `class_share` | `concept_partial` |
 |---|---|---|---|---|---|---|---|---|
 | stały krok | 2,86 | 2,86 | 3,03 | 2,86 | 2,32 | 2,67 | 5,53 | 2,50 |
-| stacking | 3,96 | 3,96 | 4,08 | 11,72 | 9,17 | 9,34 | 6,30 | 4,95 |
+| stacking | 3,86 | 3,86 | 3,98 | 11,62 | 9,08 | 9,24 | 6,21 | 4,85 |
 | ważenie według straty | 2,73 | 2,73 | 2,91 | 2,85 | 2,25 | 2,58 | 5,35 | 3,92 |
 | DMA | 2,53 | 2,53 | 2,67 | 2,36 | 2,21 | 2,20 | 5,13 | 4,03 |
 | QP-Bayes | 2,77 | 2,77 | 2,91 | 2,68 | 2,20 | 2,50 | 5,34 | 2,56 |
@@ -1069,7 +1069,7 @@ Błąd w każdym scenariuszu:
 
 | Metoda | Średnia różnica | Błąd standardowy | Ziarna z mniejszym błędem | Ocena |
 |---|---|---|---|---|
-| stacking | +3,60 | 0,10 | 0 z 10 | wyraźnie większy błąd |
+| stacking | +3,51 | 0,08 | 0 z 10 | wyraźnie większy błąd |
 | ważenie według straty | +0,09 | 0,06 | 2 z 10 | brak wyraźnej różnicy |
 | DMA | -0,12 | 0,04 | 10 z 10 | wyraźnie mniejszy błąd |
 | QP-Bayes | -0,11 | 0,03 | 9 z 10 | wyraźnie mniejszy błąd |
@@ -1091,8 +1091,8 @@ Błąd w każdym scenariuszu:
   - **Ważenie według straty** przegrywa wyraźnie w jednym scenariuszu, `concept_partial` (3,92 wobec 2,50), najpewniej
     z tego samego powodu co DMA.
   - **Stacking** jest wyraźnie gorszy w każdym scenariuszu. Jest dopasowany raz, więc nie reaguje na zmianę relacji.
-    Wspólne ustawienie jest kompromisem: `C` = 0,1 daje w `no_drift` 2,73 zamiast 3,96, ale w `concept_sudden` 13,64
-    zamiast 11,72.
+    Wspólne ustawienie jest kompromisem: `C` = 0,1 daje w `no_drift` 2,63 zamiast 3,86, ale w `concept_sudden` 13,54
+    zamiast 11,62.
 - **Która metoda ma najspokojniejsze wagi i ile za to płaci?** Wśród metod, które zmieniają wagi, najspokojniejsza jest
   BOA: ruch wag 3,49 wobec 4,62 dla stałego kroku, a bez zmiany danych 2,62 wobec 4,26. Płaci wolniejszą reakcją. Tuż po
   zmianie relacji jej błąd to 4,68 wobec 3,89, a w `concept_partial` 2,89 wobec 2,50. Obie różnice są wyraźne. Wagi,

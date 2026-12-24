@@ -47,12 +47,15 @@ class WeightingMethod(ABC):
     and earlier proposals. The evaluation loop only sees the weights it returns.
     """
 
-    # False for a method that does not predict with a weighted mean of the models. The loop then
-    # ignores its weights, apart from passing them back to the method.
+    # False for a method that does not predict with a weighted mean of the models. Its weights have
+    # no meaning then, so their movement is not reported.
     has_weights = True
 
     def combine(self, P: np.ndarray, weights: np.ndarray) -> np.ndarray:
-        """Return the combined probability of every row, before the correction."""
+        """Return the combined probability of every row, before the correction.
+
+        The correction calls it too, to recalculate the revealed batches in its window.
+        """
         return combine(P, weights)
 
     @abstractmethod

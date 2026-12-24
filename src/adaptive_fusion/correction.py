@@ -31,12 +31,8 @@ class Correction(ABC):
         """Return the slope c'(p) at every p."""
 
     @abstractmethod
-    def refit(self, history: History, weights: np.ndarray | None) -> None:
-        """Fit the correction for the new weights, using only batches with revealed labels.
-
-        weights is None for a method without weights. Its earlier predictions are then used as they
-        were made, because there is nothing to recalculate them with.
-        """
+    def refit(self, history: History, weights: np.ndarray) -> None:
+        """Fit the correction for the new weights, using only batches with revealed labels."""
 
 
 class NoCorrection(Correction):
@@ -51,7 +47,7 @@ class NoCorrection(Correction):
     def derivative(self, p: np.ndarray) -> np.ndarray:
         return np.ones_like(p, dtype=float)
 
-    def refit(self, history: History, weights: np.ndarray | None) -> None:
+    def refit(self, history: History, weights: np.ndarray) -> None:
         pass
 
 
@@ -80,13 +76,10 @@ class PlattCorrection(Correction):
         q, corrected = _clip(p), self.apply(p)
         return self.a * corrected * (1 - corrected) / (q * (1 - q))
 
-    def refit(self, history: History, weights: np.ndarray | None) -> None:
+    def refit(self, history: History, weights: np.ndarray) -> None:
         P, y = revealed_data(history, self.window)
-        if weights is None:
-            q = np.concatenate([batch.fused for batch in history.last_revealed(self.window)])
-        else:
-            q = P @ weights
-        self.a, self.d = fit_platt(q, y)
+        # The whole window is recalculated in the way the next batch will be combined.
+        self.a, self.d = fit_platt(history.combine(P, weights), y)
         self.fitted.append((self.a, self.d))
 
 
