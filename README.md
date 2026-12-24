@@ -5,23 +5,26 @@ klasyfikatorów binarnych i dostosowuje ich wagi, gdy dane zmieniają się w cza
 
 ## Status
 
-**Gotowe są rama do oceny metod, generator danych syntetycznych i modele bazowe. Właściwego algorytmu jeszcze
-nie ma.**
+**Gotowe są rama do oceny metod, dane syntetyczne, modele bazowe, korekta kalibracji i pierwsza metoda zmieniająca wagi
+(stały krok, metoda porównawcza). Autorskiego algorytmu z bramką jeszcze nie ma.**
 
 | Element | Stan |
 |---|---|
 | Pętla czasowa: najpierw predykcja, potem etykiety, na końcu zmiana wag | zaimplementowana i przetestowana |
 | Testy, że predykcja nie korzysta z etykiet z przyszłości | zaimplementowane |
-| Równe wagi, brak korekty kalibracji (punkty odniesienia) | zaimplementowane |
+| Punkty odniesienia: pojedyncze modele, równe wagi, stałe zoptymalizowane wagi, udział klasy 1 | zaimplementowane i przetestowane |
+| Korekta kalibracji (skalowanie Platta po połączeniu modeli) | zaimplementowana i przetestowana |
+| Stały krok: wagi przesuwane zawsze o tę samą część drogi | zaimplementowany i przetestowany |
 | Brier Score, Log Loss, nadwyżka błędu i miara zmienności wag | zaimplementowane |
 | Dane syntetyczne: osiem scenariuszy ze znaną zmianą i prawdziwym prawdopodobieństwem | zaimplementowane i przetestowane |
 | Podział w czasie na uczenie, strojenie i test | zaimplementowany i przetestowany |
 | Modele bazowe: regresja logistyczna, Random Forest, XGBoost, MLP | zaimplementowane i przetestowane, uczone dotąd tylko na danych syntetycznych |
 | Sprawdzenie, czy po zmianie relacji najlepszy jest inny model | [potwierdzone](docs/METHOD.md#sprawdzenie-czy-wagi-mają-na-co-reagować) na 10 ziarnach rozwojowych |
 | Sprawdzenie, czy mieszanka modeli bywa lepsza od najlepszego modelu | [potwierdzone](docs/METHOD.md#sprawdzenie-czy-mieszanka-modeli-jest-lepsza-od-najlepszego-modelu) w scenariuszu `concept_partial` na 10 ziarnach rozwojowych |
-| Algorytm adaptacyjny z bramką i korekta kalibracji | tylko [opis](docs/METHOD.md), wersja robocza |
-| Strojenie metod fuzji | tylko [zasady](docs/METHOD.md#zasady-strojenia), niezaimplementowane |
-| Dane rzeczywiste, metody porównawcze | brak |
+| Sprawdzenie, czy zmienianie wag się opłaca | [na 10 ziarnach rozwojowych](docs/METHOD.md#sprawdzenie-czy-zmienianie-wag-się-opłaca): tak, gdy zmienia się relacja między cechami a etykietą; nie, gdy najlepszy model pozostaje ten sam |
+| Algorytm adaptacyjny z bramką | tylko [opis](docs/METHOD.md), wersja robocza |
+| Strojenie metod fuzji | wykonane dla stałego kroku na danych syntetycznych; dla pozostałych metod tylko [zasady](docs/METHOD.md#zasady-strojenia) |
+| Metody porównawcze z literatury, dane rzeczywiste | brak |
 | Wyniki końcowych eksperymentów | brak |
 
 Kolejne etapy opisuje [roadmapa](docs/ROADMAP.md).
@@ -104,6 +107,29 @@ i pięć tabel CSV:
 | `error_correlations.csv` | korelacje błędów między modelami |
 | `chosen_settings.csv` | wyniki wszystkich sprawdzonych ustawień |
 
+## Sprawdzenie prostej fuzji
+
+```powershell
+.venv\Scripts\python -m adaptive_fusion.fusion_check
+```
+
+Polecenie wybiera ustawienie stałego kroku z 12 możliwych i porównuje go z punktami odniesienia w ośmiu scenariuszach
+na dziesięciu ziarnach rozwojowych. Na komputerze z 12 wątkami trwa około 3,5 minuty. W `results/fusion/` zapisuje osiem
+wykresów (błąd i wagi w kolejnych paczkach) i pięć tabel CSV:
+
+| Plik | Zawartość |
+|---|---|
+| `methods.csv` | błąd w paczkach 120-199, błąd w 20 paczkach po zmianie i ruch wag dla każdej metody i scenariusza |
+| `comparisons.csv` | stały krok na tle innych metod i liczba ziaren, w których jest lepszy |
+| `grid.csv` | błąd wszystkich 12 ustawień, z korektą, bez niej i z wagami, które jej nie widzą |
+| `choices.csv` | trzy sposoby wyboru ustawienia |
+| `correction_parameters.csv` | zakres parametrów korekty |
+
+Wykres błędu dla `class_share` ma własną skalę, a pozostałe siedem wspólną.
+
+Ustawienia są w sekcji `[fusion]` pliku `config/default.toml`, a wyniki omawia
+[opis metody](docs/METHOD.md#stały-krok-i-punkty-odniesienia).
+
 ## Przykład użycia
 
 Dwa modele, dwie obserwacje i równe wagi. Zapisz kod w pliku, np. `przyklad.py`, w głównym katalogu
@@ -136,7 +162,10 @@ print(round(brier_score(result.corrected, stream.y), 4))  # 0.16
 | `src/adaptive_fusion/stream.py` | dane w kolejności czasowej i podział na paczki |
 | `src/adaptive_fusion/history.py` | to, co metoda może zobaczyć; pilnuje nieujawnionych etykiet |
 | `src/adaptive_fusion/fusion.py` | łączenie modeli, interfejs metody ważenia, równe wagi |
-| `src/adaptive_fusion/correction.py` | interfejs korekty kalibracji, brak korekty |
+| `src/adaptive_fusion/correction.py` | interfejs korekty kalibracji, brak korekty, skalowanie Platta |
+| `src/adaptive_fusion/simplex.py` | dokładny wybór najlepszych wag, nieujemnych i o sumie 1 |
+| `src/adaptive_fusion/constant_step.py` | stały krok |
+| `src/adaptive_fusion/reference_methods.py` | pojedynczy model, stałe zoptymalizowane wagi, udział klasy 1 |
 | `src/adaptive_fusion/prequential.py` | pętla czasowa |
 | `src/adaptive_fusion/metrics.py` | Brier Score, Log Loss, nadwyżka błędu i zmienność wag |
 | `src/adaptive_fusion/synthetic.py` | generator danych syntetycznych |
@@ -145,9 +174,11 @@ print(round(brier_score(result.corrected, stream.y), 4))  # 0.16
 | `src/adaptive_fusion/base_models.py` | wybór ustawień i uczenie modeli bazowych, budowa strumienia |
 | `src/adaptive_fusion/base_model_check.py` | sprawdzenie, czy najlepszy model się zmienia i czy mieszanka bywa od niego lepsza |
 | `src/adaptive_fusion/base_model_figures.py` | wykresy tego sprawdzenia |
+| `src/adaptive_fusion/fusion_check.py` | wybór ustawienia stałego kroku i porównanie z punktami odniesienia |
+| `src/adaptive_fusion/fusion_figures.py` | wykresy tego porównania |
 | `config/default.toml` | domyślne ustawienia eksperymentu |
 | `tests/` | testy |
-| `docs/METHOD.md` | opis metody, danych syntetycznych, modeli bazowych i zasad strojenia, wersja robocza |
+| `docs/METHOD.md` | opis metody, danych syntetycznych, modeli bazowych, prostej fuzji i zasad strojenia, wersja robocza |
 | `docs/ROADMAP.md` | etapy projektu |
 | `pyproject.toml` | wersja Pythona, zależności i ustawienia narzędzi |
 

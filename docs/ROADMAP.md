@@ -12,18 +12,21 @@ Podane terminy są propozycjami. Ostateczny termin złożenia pracy to koniec cz
 | 1 | Decyzje i sprawdzenie nowości rozwiązania | 17.01.2027 | w dyskusji |
 | 2 | Definicje D, Q, U, bramka i protokół oceny | 31.01.2027 | w dyskusji (jest wersja robocza, z zasadami strojenia) |
 | 3 | Szkielet kodu i dane syntetyczne | 14.02.2027 | zakończony |
-| 4 | Modele bazowe i prosta fuzja | 28.02.2027 | w toku: modele bazowe, podział w czasie i równe wagi gotowe na danych syntetycznych; sprawdzone, że wagi mają na co reagować i że mieszanka modeli może być lepsza od najlepszego z nich |
+| 4 | Modele bazowe i prosta fuzja | 28.02.2027 | zakończony na danych syntetycznych: modele bazowe, podział w czasie, korekta kalibracji, stały krok i proste punkty odniesienia; [wyniki na ziarnach rozwojowych](METHOD.md#sprawdzenie-czy-zmienianie-wag-się-opłaca) |
 | 5 | Rozdział teoretyczny, pierwsza wersja | 7.03.2027 | nierozpoczęty |
-| 6 | Mechanizm autorski: sygnały, bramka, ablacje na danych syntetycznych | 21.03.2027 | nierozpoczęty |
-| 7 | Metody porównawcze | 4.04.2027 | nierozpoczęty |
+| 6 | Metody porównawcze z literatury i zbiór Elec2 | 21.03.2027 | nierozpoczęty |
+| 7 | Mechanizm autorski: sygnały, bramka, ablacje na danych syntetycznych | 4.04.2027 | nierozpoczęty, czeka na rozmowę z promotorką |
 | 8 | Rozdział o metodzie | 11.04.2027 | nierozpoczęty |
-| 9 | Dane rzeczywiste: najpierw Elec2 i NBA; Bank Marketing i BAF opcjonalnie* | 18.04.2027 | nierozpoczęty |
+| 9 | Pozostałe dane rzeczywiste: NBA; Bank Marketing i BAF opcjonalnie* | 18.04.2027 | nierozpoczęty |
 | 10 | Audyt, pełne eksperymenty, analiza | 16.05.2027 | nierozpoczęty |
 | 11 | Wyniki, wnioski, pełny tekst dla promotorki | 30.05.2027 | nierozpoczęty |
 | 12 | Poprawki i formalności | 13.06.2027 | nierozpoczęty |
 | 13 | Złożenie pracy | 20.06.2027 | nierozpoczęty |
 
 \* Opcjonalność zbiorów Bank Marketing i BAF nie została jeszcze uzgodniona z promotorką.
+
+Metody z literatury i Elec2 są przed sygnałami i bramką, ponieważ definicje D, Q, U i reguła bramki wymagają
+najpierw rozmowy z promotorką.
 
 ## Oznaczenia
 

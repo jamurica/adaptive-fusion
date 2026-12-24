@@ -5,9 +5,10 @@ Ten dokument jest aktualną specyfikacją projektu. Temat, zakres i pytania bada
 pracy (dokument poza repozytorium).
 
 Gotowe są rama do oceny metod (patrz [README](../README.md)), generator
-[danych syntetycznych](#dane-syntetyczne) i [modele bazowe](#modele-bazowe-i-podział-w-czasie). Sam
-algorytm, czyli sygnały, propozycja, bramka i korekta, nie jest jeszcze zaimplementowany ani sprawdzony
-eksperymentalnie.
+[danych syntetycznych](#dane-syntetyczne), [modele bazowe](#modele-bazowe-i-podział-w-czasie),
+[korekta kalibracji](#4-korekta-kalibracji) oraz [stały krok i proste punkty
+odniesienia](#stały-krok-i-punkty-odniesienia). Autorska część algorytmu, czyli sygnały, propozycja z kilku kroków
+i bramka, nie jest jeszcze zaimplementowana ani sprawdzona eksperymentalnie.
 
 ## Pomysł w skrócie
 
@@ -60,6 +61,10 @@ $$g_i = (\hat p_i(w_{prev}) - y_i)^2 - (\hat p_i(v_{prev}) - y_i)^2$$
 
 Obie predykcje są liczone po korekcie. $\bar g$ to średnia z $g_i$.
 
+**Propozycja, niezaimplementowana: jedna wspólna korekta.** Dla każdej paczki obie predykcje, $\hat p_i(w_{prev})$
+i $\hat p_i(v_{prev})$, są liczone pod tą samą korektą: tą, która obowiązywała tuż przed ujawnieniem etykiet tej
+paczki. Dzięki temu zysk pokazuje różnicę między wagami, a nie między korektami, a korekta nie zna ocenianych etykiet.
+
 **Q, wielkość zysku.** $L$ to średni błąd kwadratowy wag $w_{prev}$ na tych samych paczkach,
 a $r_{max}$ to względna poprawa uznawana za wyraźną:
 
@@ -83,8 +88,9 @@ zależności etykiety od cech.
 
 ## 2. Propozycja: część szybka
 
-**Status: niezaimplementowane.** To rozwiązanie znane z literatury. Będzie też osobną metodą
-porównawczą.
+**Status: niezaimplementowane w całości.** Gotowy jest jeden [stały krok](#stały-krok-i-punkty-odniesienia), czyli
+pojedyncza wersja z tego samego wzoru. Nie ma jeszcze kilku wersji działających równolegle ani ich łączenia. To
+rozwiązanie znane z literatury. Będzie też osobną metodą porównawczą.
 
 Nie wiadomo z góry, jak szybko reagować. Działają więc równolegle cztery wersje $m$ o stałych krokach
 $\varepsilon_m$ równych 2, 5, 15 i 50%. Każda ma własne wagi $w_m$ i na 2 ostatnich paczkach szuka
@@ -139,13 +145,43 @@ modelu równa 0,50 przy propozycji 0,72 wzrośnie do około 0,58.
 
 ## 4. Korekta kalibracji
 
-**Status: niezaimplementowane.** To znana metoda: skalowanie Platta zastosowane po połączeniu modeli.
+**Status: zaimplementowana i przetestowana.** To znana metoda: skalowanie Platta zastosowane po połączeniu modeli.
 
-$$c(q) = \sigma(a \cdot \text{logit}(q) + d)$$
+**Intuicja.** Połączona predykcja może być systematycznie za wysoka, za niska, zbyt ostrożna albo zbyt pewna. Korekta
+porównuje niedawne predykcje z etykietami i poprawia taki wspólny błąd. $d$ przesuwa wszystkie predykcje w górę lub
+w dół, a $a$ zmienia ich pewność: $a > 1$ odsuwa je od 0,5, a $a < 1$ przybliża.
 
-$\sigma$ to funkcja logistyczna. Parametry są dopasowywane na 8 ostatnich ujawnionych paczkach,
-z łagodnym przyciąganiem do $a = 1$ i $d = 0$, czyli do braku korekty. Przed obliczeniami $q$ jest
-przycinane do przedziału [0,001; 0,999].
+$$c(q) = \sigma(a \cdot \text{logit}(q) + d), \qquad c'(q) = \frac{a \, c(q)\,(1 - c(q))}{q\,(1 - q)}$$
+
+$\sigma$ to funkcja logistyczna. Przed obliczeniami $q$ jest przycinane do przedziału [0,001; 0,999]. Nachylenie
+$c'(q)$ jest potrzebne przy [doborze wag](#stały-krok-wzory).
+
+**Dopasowanie.** Po każdej zmianie wag $a$ i $d$ są liczone od nowa na 8 ostatnich ujawnionych paczkach (na początku
+na tylu, ile jest), z $q$ policzonym **z nowych wag**:
+
+$$\min_{a,\,d}\ \sum_i \text{LogLoss}_i + 0{,}5\left((a - 1)^2 + d^2\right), \qquad
+\text{LogLoss}_i = \ln(1 + e^{z_i}) - y_i z_i, \quad z_i = a \cdot \text{logit}(q_i) + d$$
+
+- Drugi składnik łagodnie przyciąga do $a = 1$ i $d = 0$, czyli do braku korekty. Dzięki niemu parametry są zawsze
+  skończone, więc etykiety nie są wygładzane. Przed pierwszym dopasowaniem $a = 1$ i $d = 0$.
+- Zadanie jest wypukłe, ma więc jedno minimum. Znajduje je metoda Newtona, zawsze startująca z $a = 1$ i $d = 0$. Krok,
+  który zwiększyłby wartość funkcji, jest skracany.
+- Postać LogLoss z $z_i$ nie wymaga liczenia logarytmu z liczby bliskiej 0. Newton ze skracaniem kroku i taka
+  postać straty to podejście opisane przez Lina, Lina i Wenga (2007).
+
+**Przykład.** 400 obserwacji ma $q = 0{,}5$, a 320 z nich ma etykietę 1. $\text{logit}(0{,}5) = 0$, więc $a$ nie ma
+wpływu na wynik i zostaje równe 1. Z równania $400\,(\sigma(d) - 0{,}8) + d = 0$ wychodzi $d \approx 1{,}3651$, czyli
+$c(0{,}5) \approx 0{,}7966$. To trochę mniej niż 0,8 z powodu przyciągania.
+
+**Kolejność.** Wagi są dobierane z korektą z poprzedniego kroku, a dopiero potem korekta jest dopasowywana do nowych
+wag. Obie działają od następnej paczki.
+
+**Gdzie to jest.** `PlattCorrection` i `fit_platt` w `correction.py`, okno w `config/default.toml` (sekcja `[fusion]`).
+Testy w `tests/test_correction.py` sprawdzają ręczny przykład, zerowy gradient w znalezionym punkcie, dane, które
+nie wymagają korekty, i zgodność nachylenia z pochodną liczbową.
+
+**Wynik.** Korekta jest konieczna przy zmianie udziału klas, ale w pozostałych scenariuszach lekko zwiększa błąd
+stałego kroku. Liczby są w części [Co daje korekta](#co-daje-korekta).
 
 ## Wartości startowe
 
@@ -363,7 +399,7 @@ Każdy model zwraca prawdopodobieństwo klasy 1. Kolumny macierzy P mają zawsze
 Siatki są wartościami startowymi i **nie pochodzą z literatury**.
 
 - LR i MLP dostają cechy standaryzowane. Skalowanie jest częścią modelu i uczy się na tych samych wierszach.
-- Modele nie są osobno kalibrowane. Korekta jest zaplanowana dopiero po ich połączeniu.
+- Modele nie są osobno kalibrowane. [Korekta](#4-korekta-kalibracji) działa dopiero po ich połączeniu.
 - `random_state` każdego modelu wynika z ziarna, więc powtórzone uczenie daje identyczne P.
 - **Tasowanie w MLP.** Sieć w każdej epoce czyta wiersze uczące w innej, losowej kolejności
   (`shuffle=True`, wartość domyślna). To nie jest wyciek, bo tasowanie dotyczy tylko wierszy uczących.
@@ -425,7 +461,7 @@ mają te same dane, więc wiersz „przed” jest wspólny.
 - **Gdy iloczyn znika**, LR przechodzi z ostatniego miejsca na pierwsze. Pozostałe modele nadal przewidują
   z iloczynem, którego już nie ma, więc tracą.
 - **W `class_share`** kolejność modeli się nie zmienia, ale wszystkie zawyżają prawdopodobieństwo, bo znają
-  stary udział klas. Wagi nie usuną wspólnego błędu. To zadanie dla korekty kalibracji.
+  stary udział klas. Wagi nie usuną wspólnego błędu. To zadanie dla [korekty kalibracji](#co-daje-korekta).
 - **Równe wagi** nie są najlepsze ani przed zmianą, ani po niej, z wyjątkiem `concept_partial`. W pozostałych
   scenariuszach zawsze jest pojedynczy model o mniejszym błędzie.
 - **W `concept_partial`** LR i MLP mają po zmianie prawie równy błąd, a równe wagi są lepsze od obu. To, który
@@ -519,25 +555,242 @@ R go uwzględnia, bo korzysta z błędów bez odejmowania średniej.
 | okresy i numery paczek | `split.py` |
 | wybór ustawień, uczenie, macierz P, budowa strumienia | `base_models.py` |
 | sprawdzenie obu założeń i tabele | `base_model_check.py` |
-| najlepsze stałe wagi | `best_fixed_weights` w `base_model_check.py` |
+| najlepsze stałe wagi | `best_fixed_weights` w `base_model_check.py`, korzysta z `simplex.py` |
 | wykresy | `base_model_figures.py` |
 | testy | `tests/test_split.py`, `tests/test_base_models.py`, `tests/test_base_model_check.py` |
 
+## Stały krok i punkty odniesienia
+
+**Status: zaimplementowane i przetestowane.** Wyniki pochodzą wyłącznie z ziaren rozwojowych. Stały krok jest
+metodą porównawczą, a nie autorską częścią pracy.
+
+### Stały krok: intuicja
+
+Po każdej paczce etykiet liczymy, które wagi byłyby najlepsze na kilku ostatnich paczkach. Taka odpowiedź jest
+niepewna, bo zależy od małej liczby obserwacji. Dlatego nie przechodzimy do niej od razu, tylko robimy krok
+w jej stronę, zawsze tak samo długi, na przykład 10% drogi. Stały krok nie ocenia, czy zmiana jest prawdziwa.
+Po to ma powstać bramka.
+
+### Stały krok: wzory
+
+Metoda ma dwa ustawienia: okno $L$ paczek i krok $\varepsilon \in (0, 1]$. Zaczyna od równych wag.
+
+**1. Błędy, które widzą korektę.** $c$ to korekta z poprzedniego kroku:
+
+$$q_{0,i} = \sum_j w_{prev,j}\, p_{ij}, \qquad
+e_{ij} = c'(q_{0,i})\,(p_{ij} - q_{0,i}) + c(q_{0,i}) - y_i$$
+
+To styczna do korekty w punkcie $q_{0,i}$. Wagi najlepsze przed korektą nie muszą być najlepsze po niej, a liczy
+się błąd po korekcie. Bez korekty $e_{ij} = p_{ij} - y_i$. Do $c$ i $c'$ wchodzi $q_{0,i}$ po przycięciu.
+
+**2. Kara i nowe wagi.** $N$ to liczba obserwacji w oknie, $\bar m$ to średnia po obserwacjach z wariancji $e_{ij}$
+między modelami (dzielnik $M - 1$):
+
+$$R = \frac{E^\top E}{N}, \qquad \lambda = \bar m \left(\frac{1}{\varepsilon} - 1\right), \qquad
+w = \arg\min_{w \ge 0,\ \sum w_j = 1}\ w^\top R\, w + \lambda \lVert w - w_{prev} \rVert^2$$
+
+Dla dwóch modeli $\varepsilon$ to dokładnie część drogi do najlepszych wag, o ile najlepsze wagi bez warunku
+nieujemności są nieujemne. Dla większej liczby modeli to długość typowa. Gdy $\bar m < 10^{-12}$, wszystkie modele
+mówią to samo i wagi zostają bez zmian.
+
+**3. Rozwiązanie dokładne.** Po rozwinięciu kwadratu jest to minimum $w^\top A w - 2 b^\top w$ dla $A = R + \lambda I$
+i $b = \lambda w_{prev}$. Program rozwiązuje układ równań dla każdego z 15 niepustych podzbiorów czterech modeli
+i wybiera najlepsze rozwiązanie bez ujemnych wag. Ten sam kod liczy [najlepsze stałe
+wagi](#sprawdzenie-czy-mieszanka-modeli-jest-lepsza-od-najlepszego-modelu), wtedy z $b = 0$.
+
+**Przykład.** Dwa modele mają w czterech obserwacjach błędy (0,6; 0,2), (0,5; 0,7), (0,3; 0,1) i (0,2; 0,6).
+
+- $R_{11} = (0{,}36 + 0{,}25 + 0{,}09 + 0{,}04) / 4 = 0{,}185$, podobnie $R_{22} = 0{,}225$ i $R_{12} = 0{,}155$.
+- Najlepsza waga pierwszego modelu: $(0{,}225 - 0{,}155) / (0{,}185 + 0{,}225 - 2 \cdot 0{,}155) = 0{,}7$.
+- $\bar m = 0{,}05$, więc przy $\varepsilon = 0{,}2$ kara wynosi $\lambda = 0{,}05 \cdot 4 = 0{,}2$.
+- Z wag (0,5; 0,5) metoda przechodzi 20% drogi do (0,7; 0,3), czyli do (0,54; 0,46).
+
+**Przełącznik do ablacji.** Z `see_correction=False` wagi są dobierane dla błędów $p_{ij} - y_i$, jakby korekty nie
+było, ale korekta nadal poprawia wynik końcowy.
+
+### Punkty odniesienia
+
+| Metoda | Jak działa | Po co jest |
+|---|---|---|
+| pojedynczy model | waga 1 dla jednego modelu | czy łączenie modeli w ogóle pomaga |
+| równe wagi | zawsze 1/4 | czy warto dobierać wagi |
+| stałe zoptymalizowane wagi | równe wagi do ujawnienia etykiet paczek 80-119, potem raz minimum $w^\top R w$ z $e_{ij} = p_{ij} - y_i$ i koniec zmian | czy warto zmieniać wagi, czy wystarczy raz je dobrze dobrać |
+| dotychczasowy udział klasy 1 | udział klasy 1 wśród wszystkich znanych etykiet, także z okresu uczenia; bez modeli, wag i korekty | jaki błąd ma prognoza, która nie używa cech |
+
+Wszystkie metody poza ostatnią przechodzą przez tę samą pętlę z tą samą korektą.
+
+### Sprawdzenie: czy zmienianie wag się opłaca
+
+**Wynik na ziarnach rozwojowych 1000-1009: tak, gdy zmienia się relacja między cechami a etykietą. Gdy najlepszy
+model pozostaje ten sam, wagi dobrane raz są lepsze.**
+
+Oceniane są paczki 120-199, a paczki 80-119 to rozgrzewka. Błąd to średnia nadwyżka błędu prognozy końcowej,
+uśredniona po ziarnach i pomnożona przez 1000.
+
+**Uwaga.** Ustawienie stałego kroku wybrano na tych samych przebiegach, na których podajemy jego błąd, więc ten błąd
+jest lekko zaniżony. Uczciwe porównanie da dopiero test na ziarnach 5000-5099.
+
+#### Wybór ustawienia
+
+| Sposób wyboru | Okno | Krok | Na brzegu siatki |
+|---|---|---|---|
+| **wszystkie scenariusze z równą wagą** | **2 paczki** | **10%** | okno (najmniejsze) |
+| bez `class_share` | 2 paczki | 10% | okno |
+| błąd scenariusza podzielony przez błąd równych wag | 4 paczki | 10% | nie |
+
+`class_share` nie decyduje o wyborze. Trzeci sposób zmienia okno, ale różnica jest minimalna. Średni błąd całej
+siatki:
+
+| Okno | Krok 5% | Krok 10% | Krok 20% | Krok 50% |
+|---|---|---|---|---|
+| 2 | 3,32 | **3,18** | 3,34 | 3,92 |
+| 4 | 3,38 | 3,18 | 3,25 | 3,54 |
+| 8 | 3,50 | 3,24 | 3,19 | 3,26 |
+
+Przy dłuższym oknie najlepszy jest dłuższy krok, a najlepsze ustawienia każdego okna różnią się o mniej niż 0,01.
+Brzeg siatki ma więc tu małe znaczenie. Siatki nie rozszerzaliśmy.
+
+**Margines $\delta$ (tymczasowy):** 2% średniego zysku stałego kroku względem równych wag, czyli
+$0{,}02 \cdot (7{,}76 - 3{,}18) / 1000 \approx 0{,}000092$.
+
+#### Wyniki z korektą
+
+Błąd w paczkach 120-199:
+
+| Scenariusz | LR | RF | XGB | MLP | Równe wagi | Stałe zoptymalizowane wagi | Stały krok | Udział klasy 1 |
+|---|---|---|---|---|---|---|---|---|
+| `no_drift` | 26,52 | 14,63 | 9,39 | **2,67** | 7,27 | 2,74 | 3,05 | 82,78 |
+| `unused_feature` | 26,52 | 14,63 | 9,39 | **2,67** | 7,27 | 2,74 | 3,05 | 82,78 |
+| `data_drift` | 23,60 | 14,44 | 10,14 | **2,85** | 7,02 | 2,90 | 3,25 | 94,69 |
+| `concept_sudden` | 10,72 | 16,85 | 17,11 | 12,91 | 10,00 | 12,65 | **3,07** | 73,75 |
+| `concept_gradual` | 12,89 | 15,39 | 14,58 | 9,86 | 8,44 | 9,68 | **2,52** | 74,63 |
+| `both` | 10,66 | 15,21 | 15,21 | 9,52 | 8,56 | 9,50 | **2,85** | 89,49 |
+| `class_share` | 22,56 | 13,82 | 9,86 | **4,53** | 8,19 | 4,59 | 4,96 | 100,15 |
+| `concept_partial` | 14,16 | 12,71 | 10,65 | 5,12 | 5,32 | 5,01 | **2,71** | 75,64 |
+| **średnia z 8** | 18,45 | 14,71 | 12,04 | 6,27 | 7,76 | 6,23 | **3,18** | 84,24 |
+| średnia bez `concept_partial` | 19,07 | 15,00 | 12,24 | 6,43 | 8,11 | 6,40 | **3,25** | 85,47 |
+
+Prognoza z udziału klasy 1 nie używa korekty.
+
+Błąd w 20 paczkach po zmianie (150-169). W `no_drift` i `unused_feature` nic istotnego się nie zmienia, więc te
+wiersze są tylko do porównania. W `concept_gradual` jest to cały okres przejściowy:
+
+| Scenariusz | LR | RF | XGB | MLP | Równe wagi | Stałe zoptymalizowane wagi | Stały krok | Udział klasy 1 |
+|---|---|---|---|---|---|---|---|---|
+| `no_drift` | 26,38 | 14,65 | 9,29 | **2,50** | 7,16 | 2,58 | 2,74 | 82,44 |
+| `unused_feature` | 26,38 | 14,65 | 9,29 | **2,50** | 7,16 | 2,58 | 2,74 | 82,44 |
+| `data_drift` | 21,58 | 14,31 | 10,53 | **2,75** | 6,74 | 2,80 | 3,16 | 108,84 |
+| `concept_sudden` | **1,08** | 18,34 | 21,79 | 19,06 | 11,60 | 18,58 | 5,58 | 67,57 |
+| `concept_gradual` | 9,82 | 12,52 | 11,72 | 6,88 | 5,38 | 6,70 | **2,92** | 71,06 |
+| `both` | **1,09** | 15,90 | 19,12 | 13,71 | 9,34 | 13,63 | 4,85 | 101,35 |
+| `class_share` | 26,09 | 18,88 | 15,71 | **10,89** | 14,10 | 10,93 | 11,35 | 122,86 |
+| `concept_partial` | 6,49 | 11,60 | 11,29 | 6,46 | 4,02 | 6,23 | **2,78** | 70,68 |
+
+**Ruch wag**, czyli suma długości L2 zmian wag między kolejnymi paczkami 120-199, wynosi 0 dla wszystkich metod
+o stałych wagach. Dla stałego kroku:
+
+| `no_drift` | `unused_feature` | `data_drift` | `concept_sudden` | `concept_gradual` | `both` | `class_share` | `concept_partial` |
+|---|---|---|---|---|---|---|---|
+| 4,25 | 4,25 | 4,32 | 4,69 | 4,65 | 4,69 | 4,91 | 5,13 |
+
+Wagi poruszają się prawie tak samo mocno bez zmiany danych (4,25) jak przy nagłej zmianie relacji (4,69). W `no_drift`
+cały ten ruch to reakcja na przypadkowe wahania. To jest problem, który ma rozwiązać bramka.
+
+#### Odpowiedzi
+
+- **Czy zmienianie wag jest lepsze od równych wag?** Tak, w każdym z ośmiu scenariuszy i w 10 z 10 ziaren. Średni błąd
+  spada z 7,76 do 3,18. To jednak łatwy przeciwnik, bo równe wagi przegrywają też z samym MLP i ze stałymi
+  zoptymalizowanymi wagami.
+- **Czy jest lepsze od wag dobranych raz i od najlepszego modelu?** Średnio tak, w 10 z 10 ziaren: 3,18 wobec 6,23 dla
+  stałych zoptymalizowanych wag, 6,27 dla MLP i 5,99, gdy w każdym scenariuszu z góry znamy najlepszy model.
+  Cała przewaga pochodzi z czterech scenariuszy, w których zmienia się relacja: `concept_sudden`, `concept_gradual`,
+  `both` i `concept_partial`.
+- **W czterech pozostałych scenariuszach stały krok przegrywa** z MLP w 10 z 10 ziaren, a ze stałymi zoptymalizowanymi
+  wagami w co najmniej 9 z 10. Jego błąd jest tam większy o 8-14%. To koszt poruszania wagami bez potrzeby.
+
+#### Co daje korekta
+
+| Scenariusz | Równe wagi bez korekty | Równe wagi z korektą | Stały krok bez korekty | Stały krok z korektą | Stały krok, wagi nie widzą korekty |
+|---|---|---|---|---|---|
+| `no_drift` | 7,24 | 7,27 | 2,54 | 3,05 | 2,90 |
+| `unused_feature` | 7,24 | 7,27 | 2,54 | 3,05 | 2,90 |
+| `data_drift` | 6,97 | 7,02 | 2,68 | 3,25 | 3,11 |
+| `concept_sudden` | 9,60 | 10,00 | 2,83 | 3,07 | 3,11 |
+| `concept_gradual` | 8,06 | 8,44 | 2,20 | 2,52 | 2,52 |
+| `both` | 8,65 | 8,56 | 2,62 | 2,85 | 2,84 |
+| `class_share` | 39,54 | 8,19 | 34,89 | 4,96 | 4,77 |
+| `concept_partial` | 4,91 | 5,32 | 2,38 | 2,71 | 2,69 |
+| **średnia z 8** | 11,53 | 7,76 | 6,59 | 3,18 | 3,10 |
+| średnia bez `concept_partial` | 12,47 | 8,11 | 7,19 | 3,25 | 3,16 |
+| średnia bez `class_share` | 7,52 | 7,70 | 2,54 | 2,93 | 2,87 |
+
+Pozostałe dwie miary dla tych samych wersji. „Po” to błąd w paczkach 150-169, „ruch” to ruch wag:
+
+| Scenariusz | Równe wagi bez korekty, po | Stały krok bez korekty, po | Stały krok bez korekty, ruch | Wagi nie widzą korekty, po | Wagi nie widzą korekty, ruch |
+|---|---|---|---|---|---|
+| `no_drift` | 7,24 | 2,43 | 3,97 | 2,62 | 3,97 |
+| `unused_feature` | 7,24 | 2,43 | 3,97 | 2,62 | 3,97 |
+| `data_drift` | 6,77 | 2,76 | 4,12 | 3,02 | 4,12 |
+| `concept_sudden` | 11,09 | 5,52 | 4,83 | 5,89 | 4,83 |
+| `concept_gradual` | 4,91 | 2,57 | 4,71 | 3,07 | 4,71 |
+| `both` | 9,48 | 4,82 | 4,61 | 5,10 | 4,61 |
+| `class_share` | 59,08 | 54,22 | 4,01 | 11,10 | 4,01 |
+| `concept_partial` | 3,53 | 2,62 | 5,33 | 2,94 | 5,33 |
+
+- **W `class_share` korekta jest konieczna.** Wszystkie modele zawyżają tam prawdopodobieństwo, a wagi nie usuną
+  wspólnego błędu. Korekta zmniejsza błąd stałego kroku z 34,89 do 4,96, a równych wag z 39,54 do 8,19. Potrzebuje na
+  to około 8 paczek, bo tyle trwa zapełnienie jej okna nowymi danymi.
+- **W pozostałych siedmiu scenariuszach korekta szkodzi stałemu krokowi.** Błąd rośnie średnio z 2,54 do 2,93, czyli
+  o około 15%, a wersja z korektą jest lepsza tylko w 1 z 10 ziaren. Prawdopodobna przyczyna, której osobno nie
+  sprawdzaliśmy: $a$ i $d$ są szacowane z 400 obserwacji, więc same wnoszą losowy błąd, a tam niewiele jest do
+  poprawiania.
+- **Dobieranie wag z uwzględnieniem korekty średnio nie pomogło.** Wersja, która ją ignoruje, ma średni błąd 3,10
+  zamiast 3,18 i jest lepsza w 10 z 10 ziaren, choć różnica to tylko około 2,5%. Wynik zależy od sytuacji:
+  - gdy najlepszy model się nie zmienia (`no_drift`, `unused_feature`, `data_drift`, `class_share`), wersja widząca
+    korektę przegrywa w każdym ziarnie,
+  - w `concept_sudden` wygrywa w 8 z 10 ziaren (3,07 wobec 3,11), a w trzech pozostałych scenariuszach ze zmianą
+    relacji obie wersje są prawie równe,
+  - w 20 paczkach po zmianie relacji wersja widząca korektę ma mniejszy błąd we wszystkich czterech scenariuszach,
+    na przykład 5,58 wobec 5,89 w `concept_sudden`.
+- **Wniosek nie zależy od strojenia.** Każda wersja ma tu to samo ustawienie (okno 2, krok 10%). Przy własnym
+  najlepszym ustawieniu wersja ignorująca korektę też ma 3,10, a wersja bez korekty 6,58.
+
+**Parametry korekty.** $a \le 0$ nie zdarzyło się ani razu w 76 800 dopasowaniach (osiem metod z korektą, osiem
+scenariuszy, dziesięć ziaren, 120 dopasowań w przebiegu). $a$ mieściło się między 0,38 a 1,68, a $d$ między -1,86
+a 0,80. Najniższe $d$ pochodzi z `class_share`. Sama zmiana udziału klas z 0,5 na 0,2 wymagałaby przesunięcia
+o $\ln(0{,}2 / 0{,}8) \approx -1{,}39$.
+
+**Co z tego nie wynika.** Zmiany w danych syntetycznych są silne i nagłe, a jeden model (MLP) jest przed zmianą wyraźnie
+najlepszy. Na danych rzeczywistych przewaga zmieniania wag może być mniejsza albo żadna.
+
+### Gdzie to jest w kodzie i jak jest testowane
+
+| Element | Miejsce | Testy |
+|---|---|---|
+| minimum na zbiorze dozwolonych wag | `minimise_on_simplex` w `simplex.py` | `tests/test_simplex.py`: ręczny przykład i zgodność z niezależną metodą gradientową dla 2-4 modeli, także gdy część wag wynosi 0 |
+| błędy widzące korektę | `tangent_errors` w `constant_step.py` | `tests/test_constant_step.py`: ręczny przykład; bez korekty wychodzi $p - y$ |
+| stały krok i przełącznik | `step_weights`, `ConstantStep` w `constant_step.py` | tamże: ręczny przykład, równe modele, bardzo mały krok |
+| punkty odniesienia | `reference_methods.py` | `tests/test_reference_methods.py`: wagi nie zależą od późniejszych etykiet, ręczny przykład udziału klasy |
+| brak wycieku i kolejność kroków | `prequential.py` | `tests/test_leakage.py`, `tests/test_prequential.py`: pętla z zamienioną kolejnością nie przechodzi testu |
+| ustawienia | `config/default.toml`, sekcja `[fusion]` | `tests/test_config.py` |
+| sprawdzenie, tabele i wykresy | `fusion_check.py`, `fusion_figures.py` | `tests/test_fusion_check.py` |
+
 ## Plan oceny
 
-**Status: niezaimplementowane, z wyjątkiem Brier Score, Log Loss, nadwyżki błędu i miary zmienności wag.**
+**Status: częściowo zaimplementowany.** Gotowe są miary (Brier Score, Log Loss, nadwyżka błędu i zmienność wag) oraz
+metody i ablacje oznaczone na listach słowem „gotowe”. Pozostałych jeszcze nie ma.
 
 Miara główna: Brier Score. Miara dodatkowa: Log Loss, liczony po przycięciu prawdopodobieństw do
 [0,001; 0,999]. Na danych syntetycznych także nadwyżka błędu.
 
 **Metody porównawcze**
 
-- modele pojedyncze: LR, RF, XGBoost, MLP,
-- stała prognoza równa dotychczasowemu udziałowi klasy,
-- jednakowe wagi z tą samą korektą oraz stałe zoptymalizowane wagi,
+- modele pojedyncze: LR, RF, XGBoost, MLP (gotowe),
+- stała prognoza równa dotychczasowemu udziałowi klasy (gotowe),
+- jednakowe wagi z tą samą korektą oraz stałe zoptymalizowane wagi (gotowe),
 - stacking,
 - dynamiczne ważenie według bieżącej straty,
-- optymalizacja ze stałym krokiem,
+- optymalizacja ze stałym krokiem (gotowe),
 - sama część szybka, bez bramki, z własnymi dostrojonymi ustawieniami,
 - ta sama część szybka z oknem 2 i zapominaniem 0,95, czyli z takimi ustawieniami jak wewnątrz bramki; różnica
   między nią a algorytmem z bramką pokazuje wpływ samej bramki,
@@ -555,16 +808,16 @@ Wszystkie metody fuzji korzystają z tych samych modeli bazowych i tej samej kor
 - bez U,
 - tylko z Q,
 - bez zależności błędów między modelami,
-- bez korekty kalibracji,
+- bez korekty kalibracji (gotowe dla równych wag i stałego kroku),
 - D liczone z cech,
-- wagi dobierane bez uwzględnienia korekty.
+- wagi dobierane bez uwzględnienia korekty (gotowe dla stałego kroku).
 
 Usunięty sygnał Q lub U zastępuje stała wartość z danych użytych do strojenia. Inaczej jego brak mógłby przypadkowo
 zablokować adaptację.
 
 ## Zasady strojenia
 
-**Status: zaplanowane, niezaimplementowane.** To wartości startowe i zasady wybrane przez autora pracy przed
+**Status: na danych syntetycznych wykonane dla stałego kroku, reszta zaplanowana.** To wartości startowe i zasady wybrane przez autora pracy przed
 właściwymi eksperymentami. **Nie pochodzą z literatury.** Paczki są numerowane w pełnych danych.
 
 ### Dane syntetyczne
@@ -597,6 +850,10 @@ $\delta$ to 2% średniego zysku, jaki najlepszy stały krok daje względem równ
 
 - dane syntetyczne: paczki 120-199 ziaren rozwojowych,
 - dane rzeczywiste: ostatnie dwie trzecie okresu strojenia.
+
+Dla danych syntetycznych $\delta \approx 0{,}000092$. To wartość **tymczasowa**, policzona z nadwyżki błędu. Różnica
+nadwyżek dwóch metod ma tę samą wartość oczekiwaną co różnica ich Brier Score, bo losowość etykiet dodaje do obu
+tyle samo.
 
 **Warunek 3 ma własny stały krok.** Spośród ustawień stałego kroku, których ruch wag wynosi od 100 do 125% ruchu wag
 bramki, wybierane jest to o najniższym błędzie.
@@ -631,13 +888,17 @@ kilka stałych kroków z tymi samymi stałymi ustawieniami.
 ## Sprawy otwarte
 
 1. **Korekta w porównaniu.** Korekta była dopasowana do obecnych wag, a służy do oceny także propozycji.
-   To może lekko sprzyjać obecnym wagom.
+   To może lekko sprzyjać obecnym wagom. Proponowana zasada jednej wspólnej korekty nie usuwa tego problemu.
 2. **Pierwszy krok.** Przy pierwszej aktualizacji nie ma jeszcze wcześniejszej propozycji. Trzeba ustalić
    wartości Q i U w tej sytuacji.
-3. **Brakujące ustalenia:** liczba losowań w U, siła przyciągania w korekcie oraz wartość Q, gdy $L = 0$.
+3. **Brakujące ustalenia:** liczba losowań w U oraz wartość Q, gdy $L = 0$.
 4. **Siatka zapominania.** Ustalona jest tylko wartość 0,95. Trzy pozostałe trzeba wybrać przed strojeniem.
 5. **Stały krok do warunku 3.** Nie wiadomo, co zrobić, gdy żadne ustawienie nie mieści się w 100-125% ruchu wag
    bramki.
+6. **Czy wagi mają widzieć korektę.** Na ziarnach rozwojowych wersja, która ją ignoruje, miała minimalnie mniejszy
+   średni błąd, ale tuż po zmianie relacji była gorsza. Wzór w części szybkiej nadal zakłada, że błędy widzą korektę. To decyzja do rozmowy z promotorką.
+7. **Koszt korekty.** Poza `class_share` korekta zwiększa błąd stałego kroku. Do ustalenia, czy zostawić okno 8 paczek
+   i siłę przyciągania 0,5.
 
 ## Źródła
 
@@ -655,6 +916,8 @@ Opisy pochodzą z bibliografii koncepcji pracy.
 - Han, L., Zhang, X., Wang, J. (2026). Adaptive probabilistic information fusion under concept drift:
   a generalized Bayesian framework. *Information Fusion*, 129, 104010.
   <https://doi.org/10.1016/j.inffus.2025.104010>
+- Lin, H.-T., Lin, C.-J., Weng, R. C. (2007). A note on Platt's probabilistic outputs for support vector
+  machines. *Machine Learning*. <https://doi.org/10.1007/s10994-007-5018-6>
 - McCormick, T. H., Raftery, A. E., Madigan, D., Burd, R. S. (2012). Dynamic logistic regression and
   dynamic model averaging for binary classification. *Biometrics*.
   <https://doi.org/10.1111/j.1541-0420.2011.01645.x>
