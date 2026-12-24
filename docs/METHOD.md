@@ -6,9 +6,10 @@ pracy (dokument poza repozytorium).
 
 Gotowe są rama do oceny metod (patrz [README](../README.md)), generator
 [danych syntetycznych](#dane-syntetyczne), [modele bazowe](#modele-bazowe-i-podział-w-czasie),
-[korekta kalibracji](#4-korekta-kalibracji) oraz [stały krok i proste punkty
-odniesienia](#stały-krok-i-punkty-odniesienia). Autorska część algorytmu, czyli sygnały, propozycja z kilku kroków
-i bramka, nie jest jeszcze zaimplementowana ani sprawdzona eksperymentalnie.
+[korekta kalibracji](#4-korekta-kalibracji), [stały krok i proste punkty
+odniesienia](#stały-krok-i-punkty-odniesienia) oraz [pięć metod porównawczych](#metody-porównawcze). Autorska część
+algorytmu, czyli sygnały, propozycja z kilku kroków i bramka, nie jest jeszcze zaimplementowana ani sprawdzona
+eksperymentalnie.
 
 ## Pomysł w skrócie
 
@@ -228,7 +229,7 @@ wartości strojonych parametrów są w [siatkach](#siatki-po-12-ustawień).
 | Sygnał D | zmiana rozkładu cech | zmiana rozkładu predykcji modeli; wersja z cech jako ablacja | pomija zmiany cech, których modele nie używają |
 | Kalibracja (składnik C) | opcjonalny składnik funkcji celu | korekta Platta po połączeniu modeli, uwzględniona przy doborze wag | Brier Score już zawiera błąd kalibracji, a średnia skalibrowanych prognoz nie musi być skalibrowana |
 | Element autorski | optymalizacja wag z dynamiczną regularyzacją | tylko reguła z bramką i warunki jej opłacalności | samo zadanie optymalizacji wag jest znane z literatury |
-| Metoda literaturowa | DMA lub DWM | DMA i QP-Bayes | DWM zwraca etykiety, a nie prawdopodobieństwa |
+| Metoda literaturowa | DMA lub DWM | DMA, QP-Bayes i BOA | DWM zwraca etykiety, a nie prawdopodobieństwa; BOA samo ustala tempo zmian, więc jest wymagającym rywalem |
 
 Koncepcja opisuje także zmiany hipotezy, protokołu oceny, scenariuszy i zbiorów danych.
 
@@ -823,6 +824,301 @@ najlepszy. Na danych rzeczywistych przewaga zmieniania wag może być mniejsza a
 | ustawienia | `config/default.toml`, sekcja `[fusion]` | `tests/test_config.py` |
 | sprawdzenie, tabele i wykresy | `fusion_check.py`, `fusion_figures.py` | `tests/test_fusion_check.py` |
 
+## Metody porównawcze
+
+**Status: zaimplementowane i przetestowane.** Wyniki pochodzą wyłącznie z ziaren rozwojowych. To rywale przyszłej
+bramki, a nie autorska część pracy.
+
+### Wspólne zasady
+
+- Każda metoda zaczyna od równych wag, przechodzi przez tę samą pętlę i ma na wyjściu tę samą korektę z oknem 12 paczek.
+- Każda ma 12 ustawień. Wspólne ustawienie dla wszystkich scenariuszy jest wybierane tak samo jak dla stałego kroku.
+- DMA, QP-Bayes i BOA pamiętają przeszłość w swoim stanie. Każda ujawniona paczka wchodzi do niego dokładnie raz i po
+  kolei, także przy opóźnionych etykietach.
+- **Na czym uczy się korekta.** Dla metod z wagami $q$ z ostatnich 12 paczek jest liczone od nowa z nowych wag, tak jak
+  w części [Korekta kalibracji](#4-korekta-kalibracji). Stacking nie ma wag, więc jego korekta uczy się na prognozach,
+  które naprawdę podał: ze średniej z równymi wagami przed dopasowaniem regresji i z samej regresji po nim. Stare
+  paczki nie są przeliczane nową regresją.
+
+W czterech metodach poniżej $w_{prev}$ to wagi sprzed aktualizacji, a „paczka” to najnowsza ujawniona paczka.
+
+### Stacking
+
+**Intuicja.** Drugi model uczy się, jak łączyć prognozy pierwszych czterech. Uczy się raz i potem się nie zmienia, więc
+sprawdza, ile daje dobre, ale nieruchome połączenie.
+
+**Wzór.** Do ujawnienia etykiet paczek 80-119 obowiązują równe wagi. Potem raz jest dopasowywana regresja logistyczna
+z wyrazem wolnym:
+
+$$q_i = \sigma\Big(\beta_0 + \sum_j \beta_j\, z_{ij}\Big), \qquad
+\min_{\beta_0,\, \beta}\ C \sum_i \text{LogLoss}_i + \tfrac12 \lVert \beta \rVert^2$$
+
+$z_{ij}$ to $p_{ij}$ albo $\text{logit}(p_{ij})$ po przycięciu do [0,001; 0,999]. Siatka: dwa rodzaje wejścia i `C` równe
+0,001; 0,01; 0,1; 1; 10; 100.
+
+**Różnice względem oryginału.** Pomysł pochodzi z pracy Tinga i Wittena (1999): drugi poziom łączy prawdopodobieństwa
+modeli, a nie same etykiety. U nas drugim poziomem jest regresja logistyczna, a jej dane to późniejszy okres, a nie
+prognozy z walidacji krzyżowej. Podział czasowy zastępuje walidację krzyżową, bo dane są ułożone w czasie.
+
+**Ruch wag.** Współczynniki mogą być ujemne i nie sumują się do 1, więc nie są wagami. Ruchu wag dla stackingu nie podajemy.
+
+### Ważenie według ostatniej straty
+
+**Intuicja.** Im mniejszy błąd modelu w ostatnich paczkach, tym większa waga. To nasz własny, prosty wariant, a nie
+metoda z konkretnej publikacji.
+
+**Wzór.** $b_j$ to średni Brier Score modelu $j$ na $L$ ostatnich ujawnionych paczkach:
+
+$$w_j = \frac{b_j^{-k}}{\sum_m b_m^{-k}}$$
+
+**Przykład.** Dla $b = (0{,}16;\ 0{,}20)$ i $k = 10$ iloraz wag to $(0{,}20 / 0{,}16)^{10} \approx 9{,}31$, więc wagi wynoszą
+(0,9030; 0,0970).
+
+Siatka: $L$ = 4, 8, 16 i $k$ = 20, 40, 80, 160. Potęgi są tak duże, bo Brier Score modeli niewiele się różnią. Dlatego
+program liczy na logarytmach. Brier Score równy 0 jest podnoszony do $10^{-12}$, bo 0 nie ma logarytmu.
+
+**Czego metoda nie widzi.** Ocenia każdy model osobno. Pomija korektę i to, że błędy modeli mogą się znosić.
+
+### DMA: tylko warstwa wag
+
+**Intuicja.** Waga to prawdopodobieństwo, że dany model jest teraz najlepszy. Każda paczka mnoży wagę przez to, jak
+dobrze model przewidział etykiety. Przed każdą paczką wagi są lekko spłaszczane w stronę równych. To jest zapominanie:
+bez niego stara przewaga jednego modelu trwałaby bardzo długo.
+
+**Wzór.** Stan to wagi $\pi$. $g$ to zapominanie, a $f_j$ to wiarygodność modelu $j$ w paczce, z $p$ przyciętym do
+[0,001; 0,999]:
+
+$$\text{flat}_\alpha(\pi)_j = \frac{\pi_j^\alpha}{\sum_m \pi_m^\alpha}, \qquad
+\ln f_j = \sum_i \big(y_i \ln p_{ij} + (1 - y_i) \ln(1 - p_{ij})\big), \qquad
+\pi_j \propto \text{flat}_\alpha(\pi_{prev})_j\, f_j$$
+
+Potem do każdej wagi jest dodawane $0{,}001 / M$ i wagi są znów dzielone przez sumę. Dzięki temu żaden model nie znika
+na stałe. Wagi na następną paczkę to $\text{flat}_\alpha(\pi)$.
+
+- **Wersja stała:** $\alpha = g$.
+- **Wersja przełączana:** $\alpha$ to ta z wartości $g$ i 1, dla której $\sum_j \text{flat}_\alpha(\pi_{prev})_j\, f_j$ jest większe,
+  czyli ta, która lepiej przewidziała paczkę. Przy remisie $\alpha = 1$, czyli brak zapominania. Remis to różnica
+  logarytmów poniżej $10^{-12}$, żeby nie decydowały błędy zaokrągleń.
+
+Siatka: $g$ = 0,5; 0,7; 0,8; 0,9; 0,95; 0,99, w wersji stałej albo przełączanej.
+
+**Przykład.** $\pi = (0{,}7;\ 0{,}3)$, jedna obserwacja, $p = (0{,}8;\ 0{,}6)$, $\alpha = 0{,}9$. Po spłaszczeniu wagi to (0,682; 0,318).
+
+- Dla $y = 1$: iloczyny $0{,}682 \cdot 0{,}8 = 0{,}546$ i $0{,}318 \cdot 0{,}6 = 0{,}191$ dają $\pi = (0{,}741;\ 0{,}259)$.
+- Dla $y = 0$: iloczyny $0{,}682 \cdot 0{,}2$ i $0{,}318 \cdot 0{,}4$ dają $\pi = (0{,}517;\ 0{,}483)$.
+- Przełączanie z $g = 0{,}9$: dla $y = 1$ sumy to 0,736 wobec 0,740 bez zapominania, więc $\alpha = 1$. Dla $y = 0$ to 0,264
+  wobec 0,260, więc $\alpha = 0{,}9$.
+
+**Różnice względem oryginału.** To adaptacja DMA. U McCormicka i in. (2012) oraz Raftery'ego i in. (2010) modele składowe
+same uczą się w czasie, a ich parametry mają osobne zapominanie. Nasze modele bazowe są zamrożone, więc zostaje tylko
+warstwa wag. Wybór między zapominaniem a jego brakiem pochodzi z pracy McCormicka i in. Aktualizacja obejmuje u nas całą
+paczkę, a nie jedną obserwację. **DMA celowo nie widzi korekty**, gdy liczy wagi.
+
+### QP-Bayes dla dwóch klas
+
+**Intuicja.** Metoda pamięta nie tylko najlepsze wagi, lecz także to, jak bardzo jest ich pewna. Gdy jest pewna, nowa
+paczka przesuwa je słabo. Przed każdą paczką pewność trochę spada, bo najlepsze wagi mogły się zmienić.
+
+**Wzór.** Stan to średnia $\mu$ (na początku równe wagi) i macierz niepewności $S$ (na początku $s_0 I$). Dla paczki
+z $q_0 = P w_{prev}$ i poprzednią korektą $c$:
+
+$$A_{ij} = c'(q_{0,i})\, p_{ij}, \qquad b_i = y_i - c(q_{0,i}) + c'(q_{0,i})\, q_{0,i}$$
+
+$$K = (S + rI)^{-1}, \qquad H = K + 5{,}6\, A^\top A, \qquad S_{new} = H^{-1}, \qquad
+\mu_{new} = S_{new}\,(K\mu + 5{,}6\, A^\top b)$$
+
+$$w = \arg\min_{w \ge 0,\ \sum w_j = 1}\ (w - \mu_{new})^\top H\, (w - \mu_{new})$$
+
+- $Aw - b$ to dokładnie te same błędy widzące korektę co w [stałym kroku](#stały-krok-wzory).
+- $r$ mówi, jak szybko mogą się zmieniać najlepsze wagi. $s_0$ to niepewność na starcie.
+- Liczba $5{,}6 = 2 \cdot 2{,}8$ ustala, ile waży jedna obserwacja. Jest stała i nie jest strojona.
+- $\mu$ może wyjść poza dozwolone wagi. Rzutowane są tylko wagi używane do prognozy.
+
+Siatka: $r$ = 0,0001; 0,0003; 0,001; 0,003; 0,01; 0,03 i $s_0$ = 0,01; 0,1.
+
+**Druga wersja, bez widzenia korekty:** $A = P$ i $b = y$, jak w oryginale. Korekta nadal poprawia wynik końcowy. Ta wersja jest
+strojona osobno na tej samej siatce i ma własny wiersz w tabelach.
+
+**Związek ze stałym krokiem.** Pierwszy krok bez korekty to dokładnie zadanie stałego kroku z karą
+$\lambda = 1 / (5{,}6\, N\, (s_0 + r))$. Dla $R = \begin{pmatrix} 0{,}185 & 0{,}155 \\ 0{,}155 & 0{,}225 \end{pmatrix}$, $N = 50$
+i $s_0 + r = 0{,}01$ wychodzi $\lambda \approx 0{,}3571$ i wagi (0,5246; 0,4754). Później QP-Bayes się różni, bo $S$ pamięta
+wszystkie wcześniejsze paczki i dla każdego kierunku ma inną pewność.
+
+**Różnice względem oryginału.** Han i in. (2026) łączą prognozy rozkładów, oceniane miarą CRPS. Wersja dla dwóch klas jest
+**wyprowadzeniem autora pracy**: dla etykiety 0 lub 1 CRPS prognozy $p$ to $(p - y)^2$, czyli Brier Score. Widzenie korekty
+też jest naszym dodatkiem.
+
+### BOA z zapominaniem
+
+**Intuicja.** Metoda zbiera dla każdego modelu jego przewagę nad obecną mieszanką. Model z trwałą przewagą dostaje większą
+wagę. Każdy model ma własne tempo $\eta_j$, które maleje, gdy jego przewaga jest duża lub niestabilna. BOA sama ustala więc,
+jak szybko zmieniać wagi.
+
+**Wzór.** Stan każdego modelu: $R_j = 0$ (zebrana przewaga), $V_j = 0$ (suma jej kwadratów) i $Z_j = 10^{-6}$ (największa przewaga).
+$e_{ij}$ to błędy widzące korektę, a $e_i = \sum_j w_{prev,j}\, e_{ij}$ to błąd mieszanki. $\xi$ to zapominanie, a $\varphi$ to
+stały udział. Dla paczki:
+
+$$r_{ij} = 2 e_i (e_i - e_{ij}), \qquad Z_j \leftarrow \max\big((1 - \xi) Z_j,\ \max_i |r_{ij}|\big), \qquad
+V_j \leftarrow (1 - \xi) V_j + \sum_i r_{ij}^2$$
+
+$$\eta_j = \min\left(\frac{0{,}5}{Z_j},\ \sqrt{\frac{\ln M}{V_j + 10^{-12}}}\right), \qquad
+R_j \leftarrow (1 - \xi) R_j + \sum_i r_{ij}\,(1 - \eta_j r_{ij})$$
+
+$$u_j \propto \eta_j\, e^{\eta_j R_j}, \qquad w_j = (1 - \varphi)\, u_j + \varphi / M$$
+
+Siatka: $\xi$ = 0; 0,01; 0,03; 0,05; 0,1; 0,2 i $\varphi$ = 0; 0,02.
+
+**Przykład.** Wagi (0,5; 0,5), jedna obserwacja, $p = (0{,}8;\ 0{,}4)$, $y = 1$, bez korekty, $\xi = 0$.
+
+- Błędy to -0,2 i -0,6, a błąd mieszanki to -0,4.
+- Przewagi: $2 \cdot (-0{,}4) \cdot (-0{,}4 + 0{,}2) = 0{,}16$ i $2 \cdot (-0{,}4) \cdot (-0{,}4 + 0{,}6) = -0{,}16$.
+- $Z = 0{,}16$, więc $\eta = 0{,}5 / 0{,}16 = 3{,}125$. Drugi człon, $\sqrt{0{,}693 / 0{,}0256} \approx 5{,}2$, jest większy.
+- $R = (0{,}16 \cdot 0{,}5;\ -0{,}16 \cdot 1{,}5) = (0{,}08;\ -0{,}24)$.
+- Wagi: (0,7311; 0,2689) dla $\varphi = 0$ i (0,7264; 0,2736) dla $\varphi = 0{,}02$.
+
+**Różnice względem oryginału.** To adaptacja BOA Wintenbergera (2017). Jego algorytm jest podstawą CRPS Learning Berrischa
+i Ziela (2023), którzy opisują także zapominanie i stały udział.
+
+- Wagi zmieniają się po całej paczce, a nie po każdej obserwacji.
+- Wszystkie trzy wielkości stanu są zapominane w tempie $\xi$, a stały udział $\varphi$ jest dodany na końcu.
+- $\eta_j$ jest liczone razem z bieżącą paczką, więc zawsze $\eta_j |r_{ij}| \le 0{,}5$. Dlatego nie ma dodatkowego składnika,
+  którym oryginał karze zbyt duże wartości.
+- W oryginale przewaga ma jeszcze mnożnik 1/2. Tutaj go nie ma, więc przy tym samym $\eta_j$ wagi reagują mocniej.
+
+### Gdzie to jest w kodzie i jak jest testowane
+
+| Element | Miejsce | Testy |
+|---|---|---|
+| stacking | `Stacking` w `stacking.py` | `tests/test_stacking.py`: zerowy gradient w znalezionym punkcie, brak zmian po paczce 119, niezależność od późniejszych etykiet, korekta uczona na prognozach naprawdę podanych |
+| ważenie według straty | `LossWeighting` w `loss_weighting.py` | `tests/test_loss_weighting.py`: ręczny przykład, duże potęgi, model bez błędu |
+| DMA | `dma_update`, `DynamicModelAveraging` w `dma.py` | `tests/test_dma.py`: ręczny przykład, przełączanie, remisy, dodawana stała |
+| QP-Bayes, obie wersje | `linear_model`, `QPBayes` w `qp_bayes.py` | `tests/test_qp_bayes.py`: ręczny przykład, zgodność ze stałym krokiem i z filtrem Kalmana na losowych danych |
+| BOA | `BernsteinOnlineAggregation` w `boa.py` | `tests/test_boa.py`: ręczny przykład, zapominanie, spadek tempa przy niestabilnej przewadze |
+| wspólne własności | jak wyżej | `tests/test_adaptive_methods.py`: poprawne wagi także dla prognoz 0 i 1, równe wagi przy identycznych modelach, każda paczka dokładnie raz |
+| brak wycieku, powtarzalność | `prequential.py` | `tests/test_leakage.py`, `tests/test_prequential.py`, z opóźnieniem 0 i 2 |
+| siatki | `config/default.toml`, sekcja `[comparison]` | `tests/test_config.py` |
+| wybór ustawień, tabele, wykresy | `comparison_check.py`, `comparison_figures.py` | `tests/test_comparison_check.py` |
+
+### Sprawdzenie: stały krok na tle metod porównawczych
+
+**Wynik na ziarnach rozwojowych 1000-1009: DMA i obie wersje QP-Bayes mają wyraźnie mniejszy średni błąd niż stały krok,
+ale tylko o 4-5%.** BOA i ważenie według straty nie różnią się od niego wyraźnie. Stacking jest wyraźnie gorszy.
+
+Zasady są takie jak w [sprawdzeniu stałego kroku](#sprawdzenie-czy-zmienianie-wag-się-opłaca): te same ziarna, modele
+bazowe i paczki, a błąd to średnia nadwyżka błędu pomnożona przez 1000.
+
+**Kiedy różnica jest wyraźna.** Dla każdego ziarna liczymy błąd metody minus błąd stałego kroku. Zasadę ustaliliśmy przed
+obejrzeniem wyników. Różnica jest wyraźna, gdy spełnione są oba warunki:
+
+- 95% przedział dla średniej różnicy (średnia ± 2,26 błędu standardowego) nie zawiera zera,
+- ta sama strona wygrywa w co najmniej 8 z 10 ziaren.
+
+**Uwaga.** Ustawienia wybrano na tych samych przebiegach, na których podajemy błędy, więc są one lekko zaniżone. Dotyczy
+to stałego kroku i wszystkich rywali, bo każda metoda miała 12 ustawień. Rozstrzygnie dopiero test na ziarnach 5000-5099.
+
+#### Wybrane ustawienia
+
+| Metoda | Ustawienie | Na brzegu siatki |
+|---|---|---|
+| stały krok | okno 2, krok 10% | okno (najmniejsze) |
+| stacking | logity, `C` = 0,01 | nie |
+| ważenie według straty | okno 8, potęga 80 | nie |
+| DMA | zapominanie 0,9, stałe | nie |
+| QP-Bayes | $r$ = 0,01, $s_0$ = 0,1 | $s_0$ |
+| QP-Bayes, wagi nie widzą korekty | $r$ = 0,01, $s_0$ = 0,1 | $s_0$ |
+| BOA | zapominanie 0,05, stały udział 0,02 | stały udział |
+
+$s_0$ i stały udział mają w siatce tylko dwie wartości, więc każda z nich leży na brzegu. Prawie nic od nich tu nie
+zależy: przy wybranej wartości drugiego parametru druga możliwość zmienia średni błąd najwyżej o 0,001. Siatek nie
+rozszerzaliśmy.
+
+#### Wyniki
+
+„Tuż po zmianie” to błąd w paczkach 150-169. Kolumna o relacji to średnia z `concept_sudden`, `concept_gradual`, `both`
+i `concept_partial`. Stacking nie ma wag, więc nie ma też ich ruchu.
+
+| Metoda | Średni błąd | Tuż po zmianie relacji | Tuż po zmianie `class_share` | Ruch wag, średnio | Ruch wag, `no_drift` |
+|---|---|---|---|---|---|
+| stały krok | 3,08 | 3,89 | 14,23 | 4,62 | 4,26 |
+| stacking | 6,68 | 10,21 | 14,83 | - | - |
+| ważenie według straty | 3,17 | 4,71 | 13,99 | 6,60 | 6,25 |
+| DMA | 2,96 | 4,16 | 13,78 | 4,27 | 2,80 |
+| QP-Bayes | 2,97 | 3,68 | 13,97 | 6,91 | 6,57 |
+| QP-Bayes, wagi nie widzą korekty | 2,93 | 4,13 | 13,91 | 6,18 | 5,51 |
+| BOA | 3,01 | 4,68 | 13,90 | 3,49 | 2,62 |
+| równe wagi | 7,65 | 7,49 | 17,04 | 0,00 | 0,00 |
+| stałe zoptymalizowane wagi | 6,13 | 11,30 | 13,79 | 0,00 | 0,00 |
+| najlepszy pojedynczy model (MLP) | 6,17 | 11,55 | 13,73 | 0,00 | 0,00 |
+
+Błąd w każdym scenariuszu:
+
+| Metoda | `no_drift` | `unused_feature` | `data_drift` | `concept_sudden` | `concept_gradual` | `both` | `class_share` | `concept_partial` |
+|---|---|---|---|---|---|---|---|---|
+| stały krok | 2,86 | 2,86 | 3,03 | 2,86 | 2,32 | 2,67 | 5,53 | 2,50 |
+| stacking | 3,96 | 3,96 | 4,08 | 11,72 | 9,17 | 9,34 | 6,30 | 4,95 |
+| ważenie według straty | 2,73 | 2,73 | 2,91 | 2,85 | 2,25 | 2,58 | 5,35 | 3,92 |
+| DMA | 2,53 | 2,53 | 2,67 | 2,36 | 2,21 | 2,20 | 5,13 | 4,03 |
+| QP-Bayes | 2,77 | 2,77 | 2,91 | 2,68 | 2,20 | 2,50 | 5,34 | 2,56 |
+| QP-Bayes, wagi nie widzą korekty | 2,63 | 2,63 | 2,78 | 2,79 | 2,23 | 2,57 | 5,28 | 2,54 |
+| BOA | 2,64 | 2,64 | 2,80 | 2,84 | 2,33 | 2,68 | 5,22 | 2,89 |
+| równe wagi | 7,08 | 7,08 | 6,81 | 9,79 | 8,23 | 8,40 | 8,75 | 5,11 |
+| stałe zoptymalizowane wagi | 2,55 | 2,55 | 2,68 | 12,46 | 9,48 | 9,38 | 5,14 | 4,82 |
+| najlepszy pojedynczy model (MLP) | 2,48 | 2,48 | 2,64 | 12,72 | 9,66 | 9,41 | 5,08 | 4,93 |
+
+**Różnice względem stałego kroku, liczone w parach.** Minus oznacza mniejszy błąd niż stały krok:
+
+| Metoda | Średnia różnica | Błąd standardowy | Ziarna z mniejszym błędem | Ocena |
+|---|---|---|---|---|
+| stacking | +3,60 | 0,10 | 0 z 10 | wyraźnie większy błąd |
+| ważenie według straty | +0,09 | 0,06 | 2 z 10 | brak wyraźnej różnicy |
+| DMA | -0,12 | 0,04 | 10 z 10 | wyraźnie mniejszy błąd |
+| QP-Bayes | -0,11 | 0,03 | 9 z 10 | wyraźnie mniejszy błąd |
+| QP-Bayes, wagi nie widzą korekty | -0,15 | 0,03 | 10 z 10 | wyraźnie mniejszy błąd |
+| BOA | -0,07 | 0,05 | 5 z 10 | brak wyraźnej różnicy |
+| równe wagi | +4,58 | 0,08 | 0 z 10 | wyraźnie większy błąd |
+| stałe zoptymalizowane wagi | +3,05 | 0,12 | 0 z 10 | wyraźnie większy błąd |
+| najlepszy pojedynczy model (MLP) | +3,10 | 0,12 | 0 z 10 | wyraźnie większy błąd |
+
+#### Odpowiedzi
+
+- **Które metody mają mniejszy błąd niż stały krok?** Wyraźnie: DMA (o 4%) i QP-Bayes w obu wersjach (o 4 i 5%).
+  - **QP-Bayes jest najrówniejszy.** Wersja widząca korektę jest wyraźnie lepsza od stałego kroku w siedmiu
+    scenariuszach, a w `concept_partial` nie ma wyraźnej różnicy.
+  - **DMA działa inaczej.** Prawie całą wagę oddaje jednemu modelowi. Dlatego wygrywa tam, gdzie jeden model jest
+    najlepszy (na przykład 2,36 wobec 2,86 w `concept_sudden`), i wyraźnie przegrywa w `concept_partial`, gdzie
+    najlepsza jest mieszanka (4,03 wobec 2,50).
+  - **BOA** ma średni błąd mniejszy o 2%, ale jest lepsza tylko w 5 z 10 ziaren. To za mało, żeby mówić o przewadze.
+  - **Ważenie według straty** przegrywa wyraźnie w jednym scenariuszu, `concept_partial` (3,92 wobec 2,50), najpewniej
+    z tego samego powodu co DMA.
+  - **Stacking** jest wyraźnie gorszy w każdym scenariuszu. Jest dopasowany raz, więc nie reaguje na zmianę relacji.
+    Wspólne ustawienie jest kompromisem: `C` = 0,1 daje w `no_drift` 2,73 zamiast 3,96, ale w `concept_sudden` 13,64
+    zamiast 11,72.
+- **Która metoda ma najspokojniejsze wagi i ile za to płaci?** Wśród metod, które zmieniają wagi, najspokojniejsza jest
+  BOA: ruch wag 3,49 wobec 4,62 dla stałego kroku, a bez zmiany danych 2,62 wobec 4,26. Płaci wolniejszą reakcją. Tuż po
+  zmianie relacji jej błąd to 4,68 wobec 3,89, a w `concept_partial` 2,89 wobec 2,50. Obie różnice są wyraźne. Wagi,
+  które w ogóle się nie zmieniają, są jeszcze spokojniejsze, ale ich średni błąd jest co najmniej dwa razy większy.
+- **Czy QP-Bayes zyskuje na tym, że widzi korektę?** Średnio nie. Porównany w parach z wersją, która jej nie widzi, ma
+  błąd większy o 0,04 (błąd standardowy 0,01) i jest lepszy tylko w 2 z 10 ziaren. To różnica wyraźna, ale mała, około
+  1%. Tuż po zmianie relacji jest odwrotnie: wersja widząca korektę ma błąd mniejszy o 0,44 (błąd standardowy 0,11),
+  w 10 z 10 ziaren. Podobnie było przy [stałym kroku](#co-daje-korekta).
+
+#### Co to znaczy dla bramki
+
+- **Stały krok to za słaby punkt odniesienia.** Żeby pokazać, że bramka jest potrzebna, trzeba ją porównać także z DMA,
+  QP-Bayes i BOA.
+- **Same spokojne wagi nie wystarczą.** BOA już teraz ma ruch wag mniejszy o 24% niż wybrany stały krok i nie ma większego
+  średniego błędu. Spełnia więc na tych ziarnach dwa pierwsze [warunki hipotezy](#warunki-hipotezy-i-margines-delta) bez
+  żadnej bramki. Trzeciego nie sprawdzaliśmy.
+- **Stały krok też może być spokojniejszy.** Z oknem 4 i krokiem 10% ma prawie taki sam błąd (różnica 0,001), a ruch wag
+  3,05 zamiast 4,62. Płaci za to tuż po zmianie relacji: 4,41 zamiast 3,89. Warunek stabilności zależy więc mocno od tego,
+  które z dwóch prawie równych ustawień uznamy za najlepszy stały krok.
+- **W spokojnych okresach zmienianie wag nadal nie daje zysku.** W `no_drift` najlepszy jest sam MLP (2,48). DMA ma 2,53,
+  prawie tyle samo co stałe zoptymalizowane wagi (2,55), a stały krok 2,86.
+
+**Co z tego nie wynika.** To wyniki tylko na danych syntetycznych, z silnymi zmianami i jednym modelem wyraźnie
+najlepszym przed zmianą. Porównań jest dużo, więc pojedyncza „wyraźna” różnica w jednym scenariuszu może być
+przypadkiem.
+
 ## Plan oceny
 
 **Status: częściowo zaimplementowany.** Gotowe są miary (Brier Score, Log Loss, nadwyżka błędu i zmienność wag) oraz
@@ -836,16 +1132,17 @@ Miara główna: Brier Score. Miara dodatkowa: Log Loss, liczony po przycięciu p
 - modele pojedyncze: LR, RF, XGBoost, MLP (gotowe),
 - stała prognoza równa dotychczasowemu udziałowi klasy (gotowe),
 - jednakowe wagi z tą samą korektą oraz stałe zoptymalizowane wagi (gotowe),
-- stacking,
-- dynamiczne ważenie według bieżącej straty,
+- stacking (gotowe),
+- dynamiczne ważenie według bieżącej straty (gotowe),
 - optymalizacja ze stałym krokiem (gotowe),
 - sama część szybka, bez bramki, z własnymi dostrojonymi ustawieniami,
 - ta sama część szybka z oknem 2 i zapominaniem 0,95, czyli z takimi ustawieniami jak wewnątrz bramki; różnica
   między nią a algorytmem z bramką pokazuje wpływ samej bramki,
 - część szybka ze stałym wygładzaniem zamiast bramki,
 - pierwsza wersja reguły, bez części szybkiej,
-- QP-Bayes ze stałą macierzą R,
-- DMA w wersji dostosowanej do fuzji.
+- QP-Bayes dla dwóch klas, w wersji widzącej korektę i w wersji bez niej (gotowe),
+- DMA w wersji dostosowanej do fuzji (gotowe),
+- BOA z zapominaniem (gotowe); tej metody nie ma jeszcze na liście w koncepcji pracy.
 
 Wszystkie metody fuzji korzystają z tych samych modeli bazowych i tej samej korekty.
 
@@ -865,8 +1162,9 @@ zablokować adaptację.
 
 ## Zasady strojenia
 
-**Status: na danych syntetycznych wykonane dla stałego kroku, reszta zaplanowana.** To wartości startowe i zasady wybrane przez autora pracy przed
-właściwymi eksperymentami. **Nie pochodzą z literatury.** Paczki są numerowane w pełnych danych.
+**Status: na danych syntetycznych wykonane dla stałego kroku i metod porównawczych, reszta zaplanowana.** To wartości
+startowe i zasady wybrane przez autora pracy przed właściwymi eksperymentami. **Nie pochodzą z literatury.** Paczki są
+numerowane w pełnych danych.
 
 ### Dane syntetyczne
 
@@ -921,6 +1219,11 @@ bramki, wybierane jest to o najniższym błędzie.
 | stały krok | okno: 2, 4 lub 8 paczek | krok: 5, 10, 20 lub 50% |
 | bramka | okno dowodów: 1, 2 lub 4 paczki | $r_{max}$: 1, 2, 5 lub 10% |
 | kilka stałych kroków równolegle | okno: 2, 4 lub 8 paczek | zapominanie: cztery wartości, w tym 0,95 |
+| stacking | wejście: prawdopodobieństwa lub logity | `C`: 0,001; 0,01; 0,1; 1; 10; 100 |
+| ważenie według straty | okno: 4, 8 lub 16 paczek | potęga: 20, 40, 80 lub 160 |
+| DMA | zapominanie: 0,5; 0,7; 0,8; 0,9; 0,95; 0,99 | stałe lub przełączane |
+| QP-Bayes, każda z dwóch wersji osobno | $r$: 0,0001; 0,0003; 0,001; 0,003; 0,01; 0,03 | $s_0$: 0,01 lub 0,1 |
+| BOA | zapominanie: 0; 0,01; 0,03; 0,05; 0,1; 0,2 | stały udział: 0 lub 0,02 |
 
 Każda metoda ma tyle samo ustawień, więc żadna nie zyskuje dzięki dłuższemu szukaniu. Propozycja wewnątrz bramki
 nie jest strojona: ma okno 2 paczek i zapominanie 0,95. Żeby pokazać wpływ samej bramki, w porównaniach podajemy też
@@ -944,17 +1247,27 @@ kilka stałych kroków z tymi samymi stałymi ustawieniami.
 5. **Stały krok do warunku 3.** Nie wiadomo, co zrobić, gdy żadne ustawienie nie mieści się w 100-125% ruchu wag
    bramki.
 6. **Czy wagi mają widzieć korektę.** Na ziarnach rozwojowych wersja, która ją ignoruje, miała minimalnie mniejszy
-   średni błąd, ale tuż po zmianie relacji była gorsza. Wzór w części szybkiej nadal zakłada, że błędy widzą korektę. To decyzja do rozmowy z promotorką.
+   średni błąd, ale tuż po zmianie relacji była gorsza. Tak wyszło i dla stałego kroku, i dla QP-Bayes. Wzór w części
+   szybkiej nadal zakłada, że błędy widzą korektę. To decyzja do rozmowy z promotorką.
 7. **Koszt korekty.** Poza `class_share` korekta zwiększa błąd stałego kroku, także po wydłużeniu okna z 8 do 12 paczek.
    Zmiana okna czeka na potwierdzenie promotorki. Koncepcja pracy podaje jeszcze okno 8 paczek.
+8. **Punkt odniesienia dla stabilności.** Dwa ustawienia stałego kroku mają prawie równy błąd, ale ruch wag 4,62 i 3,05.
+   Trzeba ustalić, które z nich obowiązuje w warunku 2. BOA spełnia na ziarnach rozwojowych warunki 1 i 2 bez bramki,
+   więc warto też ustalić, czy hipoteza ma mówić o porównaniu z najlepszą metodą z literatury, a nie tylko ze stałym
+   krokiem.
 
 ## Źródła
 
-Opisy pochodzą z bibliografii koncepcji pracy.
+Opisy pochodzą z bibliografii koncepcji pracy. Dane nowych pozycji (Berrisch i Ziel, Raftery i in., Wintenberger)
+sprawdzono w rejestrze DOI. Dwóch prac nie przeczytano jeszcze w całości: opis metody Hana i in. pochodzi z notatek autora
+pracy, a stała 0,001 / M w DMA z późniejszego artykułu, który omawia metodę Raftery'ego i in. Przed pisaniem rozdziału
+trzeba je porównać z oryginałami.
 
 - Bernaciak, D., Griffin, J. E. (2024). A loss discounting framework for model averaging and selection
   in time series models. *International Journal of Forecasting*.
   <https://doi.org/10.1016/j.ijforecast.2024.03.001>
+- Berrisch, J., Ziel, F. (2023). CRPS Learning. *Journal of Econometrics*, 237, 105221.
+  <https://doi.org/10.1016/j.jeconom.2021.11.008>
 - Breiman, L. (2001). Random Forests. *Machine Learning*. <https://doi.org/10.1023/A:1010933404324>
 - Chen, T., Guestrin, C. (2016). XGBoost: A Scalable Tree Boosting System. *KDD*.
   <https://doi.org/10.1145/2939672.2939785>
@@ -972,8 +1285,15 @@ Opisy pochodzą z bibliografii koncepcji pracy.
 - Metelli, A. M., Pirotta, M., Calandriello, D., Restelli, M. (2021). Safe Policy Iteration:
   A Monotonically Improving Approximate Policy Iteration Approach. *JMLR*.
   <https://www.jmlr.org/papers/v22/19-707.html>
+- Raftery, A. E., Kárný, M., Ettler, P. (2010). Online prediction under model uncertainty via dynamic model
+  averaging: application to a cold rolling mill. *Technometrics*, 52(1), 52-66.
+  <https://doi.org/10.1198/TECH.2009.08104>
 - Ranjan, R., Gneiting, T. (2010). Combining probability forecasts. *JRSS B*, 72(1), 71-91.
   <https://doi.org/10.1111/j.1467-9868.2009.00726.x>
+- Ting, K. M., Witten, I. H. (1999). Issues in stacked generalization. *Journal of Artificial Intelligence Research*,
+  10, 271-289. <https://doi.org/10.1613/jair.594>
+- Wintenberger, O. (2017). Optimal learning with Bernstein online aggregation. *Machine Learning*, 106(1), 119-141.
+  <https://doi.org/10.1007/s10994-016-5592-6>
 - Zhang, L., Lu, S., Zhou, Z.-H. (2018). Adaptive Online Learning in Dynamic Environments. *NeurIPS*.
   <https://doi.org/10.48550/arXiv.1810.10815>
 - Žliobaitė, I., Budka, M., Stahl, F. (2015). Towards cost-sensitive adaptation: When is it worth

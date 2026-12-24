@@ -5,8 +5,8 @@ klasyfikatorów binarnych i dostosowuje ich wagi, gdy dane zmieniają się w cza
 
 ## Status
 
-**Gotowe są rama do oceny metod, dane syntetyczne, modele bazowe, korekta kalibracji i pierwsza metoda zmieniająca wagi
-(stały krok, metoda porównawcza). Autorskiego algorytmu z bramką jeszcze nie ma.**
+**Gotowe są rama do oceny metod, dane syntetyczne, modele bazowe, korekta kalibracji, stały krok i pięć metod
+porównawczych. Autorskiego algorytmu z bramką jeszcze nie ma.**
 
 | Element | Stan |
 |---|---|
@@ -15,6 +15,7 @@ klasyfikatorów binarnych i dostosowuje ich wagi, gdy dane zmieniają się w cza
 | Punkty odniesienia: pojedyncze modele, równe wagi, stałe zoptymalizowane wagi, udział klasy 1 | zaimplementowane i przetestowane |
 | Korekta kalibracji (skalowanie Platta po połączeniu modeli) | zaimplementowana i przetestowana |
 | Stały krok: wagi przesuwane zawsze o tę samą część drogi | zaimplementowany i przetestowany |
+| Metody porównawcze: stacking, ważenie według straty, DMA, QP-Bayes, BOA | zaimplementowane i przetestowane |
 | Brier Score, Log Loss, nadwyżka błędu i miara zmienności wag | zaimplementowane |
 | Dane syntetyczne: osiem scenariuszy ze znaną zmianą i prawdziwym prawdopodobieństwem | zaimplementowane i przetestowane |
 | Podział w czasie na uczenie, strojenie i test | zaimplementowany i przetestowany |
@@ -22,9 +23,10 @@ klasyfikatorów binarnych i dostosowuje ich wagi, gdy dane zmieniają się w cza
 | Sprawdzenie, czy po zmianie relacji najlepszy jest inny model | [potwierdzone](docs/METHOD.md#sprawdzenie-czy-wagi-mają-na-co-reagować) na 10 ziarnach rozwojowych |
 | Sprawdzenie, czy mieszanka modeli bywa lepsza od najlepszego modelu | [potwierdzone](docs/METHOD.md#sprawdzenie-czy-mieszanka-modeli-jest-lepsza-od-najlepszego-modelu) w scenariuszu `concept_partial` na 10 ziarnach rozwojowych |
 | Sprawdzenie, czy zmienianie wag się opłaca | [na 10 ziarnach rozwojowych](docs/METHOD.md#sprawdzenie-czy-zmienianie-wag-się-opłaca): tak, gdy zmienia się relacja między cechami a etykietą; nie, gdy najlepszy model pozostaje ten sam |
+| Porównanie stałego kroku z tymi metodami | [na 10 ziarnach rozwojowych](docs/METHOD.md#sprawdzenie-stały-krok-na-tle-metod-porównawczych): DMA i QP-Bayes mają wyraźnie mniejszy średni błąd, o 4-5%; BOA i ważenie według straty nie różnią się wyraźnie; stacking jest gorszy |
 | Algorytm adaptacyjny z bramką | tylko [opis](docs/METHOD.md), wersja robocza |
-| Strojenie metod fuzji | wykonane dla stałego kroku na danych syntetycznych; dla pozostałych metod tylko [zasady](docs/METHOD.md#zasady-strojenia) |
-| Metody porównawcze z literatury, dane rzeczywiste | brak |
+| Strojenie metod fuzji | wykonane dla stałego kroku i metod porównawczych na danych syntetycznych; dla bramki tylko [zasady](docs/METHOD.md#zasady-strojenia) |
+| Dane rzeczywiste | brak |
 | Wyniki końcowych eksperymentów | brak |
 
 Kolejne etapy opisuje [roadmapa](docs/ROADMAP.md).
@@ -130,6 +132,28 @@ Wykres błędu dla `class_share` ma własną skalę, a pozostałe siedem wspóln
 Ustawienia są w sekcji `[fusion]` pliku `config/default.toml`, a wyniki omawia
 [opis metody](docs/METHOD.md#stały-krok-i-punkty-odniesienia).
 
+## Porównanie metod
+
+```powershell
+.venv\Scripts\python -m adaptive_fusion.comparison_check
+```
+
+Polecenie wybiera najlepsze z 12 ustawień każdej metody i porównuje je ze stałym krokiem w ośmiu scenariuszach na
+dziesięciu ziarnach rozwojowych. Modele bazowe są uczone raz na ziarno. Na komputerze z 12 wątkami trwa około
+4-6 minut. W `results/comparison/` zapisuje cztery tabele CSV i dwa wykresy:
+
+| Plik | Zawartość |
+|---|---|
+| `comparison.csv` | tabela główna: średni błąd, błąd w każdym scenariuszu, błąd tuż po zmianie i ruch wag |
+| `settings.csv` | wybrane ustawienia i informacja, które leżą na brzegu siatki |
+| `differences.csv` | różnice błędu liczone w parach, ziarno po ziarnie: względem stałego kroku i między wersjami QP-Bayes |
+| `grids.csv` | wyniki wszystkich sprawdzonych ustawień |
+| `error_and_movement.png` | średni błąd a ruch wag, jeden punkt na metodę |
+| `weights_concept_sudden.png` | wagi w czasie przy nagłej zmianie relacji: stały krok, DMA, QP-Bayes i BOA |
+
+Siatki są w sekcji `[comparison]` pliku `config/default.toml`, a metody i wyniki omawia
+[opis metody](docs/METHOD.md#metody-porównawcze).
+
 ## Przykład użycia
 
 Dwa modele, dwie obserwacje i równe wagi. Zapisz kod w pliku, np. `przyklad.py`, w głównym katalogu
@@ -165,6 +189,11 @@ print(round(brier_score(result.corrected, stream.y), 4))  # 0.16
 | `src/adaptive_fusion/correction.py` | interfejs korekty kalibracji, brak korekty, skalowanie Platta |
 | `src/adaptive_fusion/simplex.py` | dokładny wybór najlepszych wag, nieujemnych i o sumie 1 |
 | `src/adaptive_fusion/constant_step.py` | stały krok |
+| `src/adaptive_fusion/stacking.py` | stacking: regresja logistyczna dopasowana raz |
+| `src/adaptive_fusion/loss_weighting.py` | ważenie według ostatniej straty |
+| `src/adaptive_fusion/dma.py` | DMA, tylko warstwa wag |
+| `src/adaptive_fusion/qp_bayes.py` | QP-Bayes dla dwóch klas, w dwóch wersjach |
+| `src/adaptive_fusion/boa.py` | BOA z zapominaniem |
 | `src/adaptive_fusion/reference_methods.py` | pojedynczy model, stałe zoptymalizowane wagi, udział klasy 1 |
 | `src/adaptive_fusion/prequential.py` | pętla czasowa |
 | `src/adaptive_fusion/metrics.py` | Brier Score, Log Loss, nadwyżka błędu i zmienność wag |
@@ -176,9 +205,11 @@ print(round(brier_score(result.corrected, stream.y), 4))  # 0.16
 | `src/adaptive_fusion/base_model_figures.py` | wykresy tego sprawdzenia |
 | `src/adaptive_fusion/fusion_check.py` | wybór ustawienia stałego kroku i porównanie z punktami odniesienia |
 | `src/adaptive_fusion/fusion_figures.py` | wykresy tego porównania |
+| `src/adaptive_fusion/comparison_check.py` | strojenie metod porównawczych i porównanie ze stałym krokiem |
+| `src/adaptive_fusion/comparison_figures.py` | wykresy tego porównania |
 | `config/default.toml` | domyślne ustawienia eksperymentu |
 | `tests/` | testy |
-| `docs/METHOD.md` | opis metody, danych syntetycznych, modeli bazowych, prostej fuzji i zasad strojenia, wersja robocza |
+| `docs/METHOD.md` | opis metody, danych syntetycznych, modeli bazowych, prostej fuzji, metod porównawczych i zasad strojenia, wersja robocza |
 | `docs/ROADMAP.md` | etapy projektu |
 | `pyproject.toml` | wersja Pythona, zależności i ustawienia narzędzi |
 
