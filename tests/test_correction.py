@@ -1,8 +1,13 @@
+from pathlib import Path
+
 import numpy as np
 import pytest
 
+from adaptive_fusion.config import load_fusion_settings
 from adaptive_fusion.correction import NoCorrection, PlattCorrection, fit_platt, revealed_data
 from adaptive_fusion.history import History
+
+DEFAULT_CONFIG = Path(__file__).parents[1] / "config" / "default.toml"
 
 
 def make_history(P, y, batch_size=50):
@@ -107,6 +112,27 @@ def test_fit_uses_the_new_weights_and_only_the_window():
 
     # With fewer batches than the window all of them are used.
     np.testing.assert_array_equal(revealed_data(make_history(P, y), 8)[0], P)
+
+
+def test_default_window_uses_exactly_the_last_12_of_20_batches():
+    window = load_fusion_settings(DEFAULT_CONFIG).correction_window
+    assert window == 12
+    rng = np.random.default_rng(0)
+    P, y = rng.uniform(0.1, 0.9, (1000, 2)), rng.integers(0, 2, 1000)  # 20 batches of 50 rows
+    weights = np.array([0.8, 0.2])
+
+    def fitted(labels):
+        correction = PlattCorrection(window)
+        correction.start()
+        correction.refit(make_history(P, labels), weights)
+        return correction.a, correction.d
+
+    assert fitted(y) == fit_platt(P[400:] @ weights, y[400:])
+    for batch in range(20):
+        changed = y.copy()
+        changed[50 * batch] = 1 - changed[50 * batch]
+        # Batches 0-7 are too old to matter, and every batch from 8 to 19 matters.
+        assert (fitted(changed) == fitted(y)) == (batch < 8), f"label changed in batch {batch}"
 
 
 def test_start_forgets_the_earlier_fits():

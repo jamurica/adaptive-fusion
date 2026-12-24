@@ -89,7 +89,7 @@ max_iter = [1000] # upper limit, learning usually stops earlier
 [fusion]
 
 # Number of the last revealed batches on which the calibration correction is fitted.
-correction_window = 8
+correction_window = 12
 
 # Batches in which the errors count. Both ends belong to the range. Earlier batches of the Stream
 # are a warm-up: the methods already work, but their errors are ignored.

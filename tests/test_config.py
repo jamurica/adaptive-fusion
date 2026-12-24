@@ -47,7 +47,7 @@ GRIDS = {
 
 
 FUSION = {
-    "correction_window": 8,
+    "correction_window": 12,
     "first_scored_batch": 120,
     "last_scored_batch": 199,
     "batches_after_change": 20,
