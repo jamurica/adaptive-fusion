@@ -1,4 +1,7 @@
-"""Check whether the best base model changes when the relation between features and label changes.
+"""Check whether the fusion weights have something to react to.
+
+Two questions: does the best base model change when the relation between features and label
+changes, and is there a scenario in which a mix of models is better than any single one.
 
 Run: python -m adaptive_fusion.base_model_check
 Only the development seeds are used.
@@ -12,6 +15,7 @@ import warnings
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from functools import partial
+from itertools import combinations
 from pathlib import Path
 
 import numpy as np
@@ -55,6 +59,11 @@ PERIOD_NAMES = ("przed zmianą", "po zmianie")
 # The assumption concerns the scenarios in which the product x3 * x4 disappears.
 RELATION_SCENARIOS = ("concept_sudden", "concept_gradual", "both")
 REQUIRED_SEED_SHARE = 0.8  # 8 of 10 seeds
+
+# In this scenario the models should complement each other: the error of the best fixed weights
+# should be below this share of the error of the best single model.
+MIX_SCENARIO = "concept_partial"
+MAX_ERROR_SHARE = 0.5
 
 
 @dataclass(frozen=True)
@@ -101,6 +110,39 @@ def compared_batches(scenario: str, settings: Settings) -> tuple[range, range]:
     return windows
 
 
+def best_fixed_weights(R: np.ndarray) -> tuple[np.ndarray, float]:
+    """Return the non-negative weights with sum 1 that minimise w'Rw, and that minimum.
+
+    R = E'E / n, where column j of E holds the errors p_hat_j - p. The errors use the true p of the
+    same rows, so the result is a lower limit for fixed weights and not a fusion method.
+
+    The models with a positive weight in the solution form one of the non-empty subsets of models.
+    For every subset the minimum with sum 1 and without the sign condition solves linear equations:
+    2Rw + mu = 0 for each model and sum(w) = 1. The best solution without negative weights is exact.
+    """
+    R = np.asarray(R, dtype=float)
+    n_models = len(R)
+    # The scale of R does not affect the weights. Values near 1 make the equations more accurate.
+    scaled = R / (np.trace(R) or 1.0)
+    best_weights, best_error = None, np.inf
+    for size in range(1, n_models + 1):
+        for subset in combinations(range(n_models), size):
+            equations = np.ones((size + 1, size + 1))
+            equations[:size, :size] = 2 * scaled[np.ix_(subset, subset)]
+            equations[size, size] = 0
+            # lstsq also works when two models are identical and the equations have many solutions.
+            # A solution without negative weights is then found in a smaller subset.
+            solution = np.linalg.lstsq(equations, np.eye(size + 1)[size], rcond=None)[0][:size]
+            if np.any(solution < 0):
+                continue
+            weights = np.zeros(n_models)
+            weights[list(subset)] = solution / solution.sum()  # removes rounding errors
+            error = float(weights @ R @ weights)
+            if error < best_error:
+                best_weights, best_error = weights, error
+    return best_weights, best_error
+
+
 # --- Calculations for one seed ---
 
 
@@ -111,6 +153,8 @@ class SeedResult:
     batch_errors: np.ndarray  # excess error, shape (batches after training, 5)
     period_errors: np.ndarray  # excess error before and after the change, shape (2, 5)
     correlations: np.ndarray  # correlations of the errors p_hat - p, shape (2, 4, 4)
+    fixed_weights: np.ndarray  # best fixed weights before and after the change, shape (2, 4)
+    fixed_errors: np.ndarray  # excess error of these weights, shape (2,)
 
 
 def score_seed(seed: int, settings: Settings) -> dict[str, list[float]]:
@@ -146,12 +190,14 @@ def _evaluate_scenario(data, models, settings: Settings) -> SeedResult:
     for batches in compared_batches(data.scenario, settings):
         first, last = periods.stream_batch(batches[0]), periods.stream_batch(batches[-1])
         windows.append(slice(first * size, (last + 1) * size))
+    model_errors = [stream.P[rows] - p[rows, None] for rows in windows]
+    fixed = [best_fixed_weights(E.T @ E / len(E)) for E in model_errors]
     return SeedResult(
         batch_errors=np.array([errors(slice(i, i + size)) for i in range(0, len(p), size)]),
         period_errors=np.array([errors(rows) for rows in windows]),
-        correlations=np.array(
-            [np.corrcoef(stream.P[rows] - p[rows, None], rowvar=False) for rows in windows]
-        ),
+        correlations=np.array([np.corrcoef(E, rowvar=False) for E in model_errors]),
+        fixed_weights=np.array([weights for weights, _ in fixed]),
+        fixed_errors=np.array([error for _, error in fixed]),
     )
 
 
@@ -168,7 +214,7 @@ def _count_unfinished(function, seed: int):
     return result, sum(issubclass(item.category, ConvergenceWarning) for item in caught)
 
 
-# --- The assumption ---
+# --- The assumptions ---
 
 
 @dataclass(frozen=True)
@@ -183,9 +229,12 @@ class BestModel:
     @property
     def is_replaced(self) -> bool:
         """True if the best model changes on average and in enough single seeds."""
-        # The tolerance removes rounding errors such as 0.8 * 5 = 4.000000000000001.
-        enough = self.changed_seeds >= REQUIRED_SEED_SHARE * self.n_seeds - 1e-9
-        return self.before != self.after and enough
+        return self.before != self.after and _enough_seeds(self.changed_seeds, self.n_seeds)
+
+
+def _enough_seeds(count: int, n_seeds: int) -> bool:
+    # The tolerance removes rounding errors such as 0.8 * 5 = 4.000000000000001.
+    return count >= REQUIRED_SEED_SHARE * n_seeds - 1e-9
 
 
 def find_best(period_errors: np.ndarray) -> BestModel:
@@ -199,6 +248,38 @@ def find_best(period_errors: np.ndarray) -> BestModel:
 
 def assumption_holds(best: dict[str, BestModel]) -> bool:
     return all(best[scenario].is_replaced for scenario in RELATION_SCENARIOS)
+
+
+@dataclass(frozen=True, eq=False)
+class MixGain:
+    """The best fixed weights compared with the best single model in one period."""
+
+    weights: np.ndarray  # mean over the seeds, shape (4,)
+    fixed_error: float  # mean error of the best fixed weights
+    single_error: float  # lowest mean error of a single model
+    better_seeds: int  # seeds in which the weights have less than half the error of any model
+    n_seeds: int
+
+    @property
+    def error_share(self) -> float:
+        return self.fixed_error / self.single_error
+
+    @property
+    def is_confirmed(self) -> bool:
+        """True if the models complement each other on average and in enough single seeds."""
+        return self.error_share < MAX_ERROR_SHARE and _enough_seeds(self.better_seeds, self.n_seeds)
+
+
+def find_mix_gain(weights: np.ndarray, errors: np.ndarray, period_errors: np.ndarray) -> MixGain:
+    """Compare in one period. The shapes are (seeds, 4), (seeds,) and (seeds, 5)."""
+    models = period_errors[:, : len(SHORT_NAMES)]
+    return MixGain(
+        weights=weights.mean(axis=0),
+        fixed_error=float(errors.mean()),
+        single_error=float(models.mean(axis=0).min()),
+        better_seeds=int(np.sum(errors < MAX_ERROR_SHARE * models.min(axis=1))),
+        n_seeds=len(errors),
+    )
 
 
 # --- The whole check ---
@@ -215,10 +296,27 @@ class CheckResult:
     batch_errors: dict[str, np.ndarray]  # shape (seeds, batches, 5)
     period_errors: dict[str, np.ndarray]  # shape (seeds, 2, 5)
     correlations: dict[str, np.ndarray]  # shape (seeds, 2, 4, 4)
+    fixed_weights: dict[str, np.ndarray]  # shape (seeds, 2, 4)
+    fixed_errors: dict[str, np.ndarray]  # shape (seeds, 2)
 
     @property
     def best(self) -> dict[str, BestModel]:
         return {scenario: find_best(errors) for scenario, errors in self.period_errors.items()}
+
+    @property
+    def mix_gains(self) -> dict[str, tuple[MixGain, MixGain]]:
+        """The gain from mixing the models, before and after the change."""
+        return {
+            scenario: tuple(
+                find_mix_gain(
+                    self.fixed_weights[scenario][:, i],
+                    self.fixed_errors[scenario][:, i],
+                    self.period_errors[scenario][:, i],
+                )
+                for i in range(len(PERIOD_NAMES))
+            )
+            for scenario in SCENARIOS
+        }
 
 
 def run_check(settings: Settings, workers: int = 1) -> CheckResult:
@@ -257,6 +355,8 @@ def _run_check(settings: Settings, map_function) -> CheckResult:
         batch_errors=collect("batch_errors"),
         period_errors=collect("period_errors"),
         correlations=collect("correlations"),
+        fixed_weights=collect("fixed_weights"),
+        fixed_errors=collect("fixed_errors"),
     )
 
 
@@ -275,7 +375,7 @@ def edge_values(name: str, chosen: dict, grids: ModelGrids) -> list[str]:
 
 def save_tables(result: CheckResult, settings: Settings, output_dir: Path) -> list[Path]:
     """Save the results as CSV files with Polish headers."""
-    error_rows, correlation_rows, best_rows, setting_rows = [], [], [], []
+    error_rows, correlation_rows, best_rows, setting_rows, mix_rows = [], [], [], [], []
     for scenario in SCENARIOS:
         best = result.best[scenario]
         changed = "tak" if best.before != best.after else "nie"
@@ -288,6 +388,10 @@ def save_tables(result: CheckResult, settings: Settings, output_dir: Path) -> li
                 # ddof=1: the seeds are a sample of all possible seeds.
                 spread = errors[:, j].std(ddof=1) if len(errors) > 1 else float("nan")
                 error_rows.append([*key, column, f"{errors[:, j].mean():.6f}", f"{spread:.6f}"])
+            gain = result.mix_gains[scenario][i]
+            mix_rows.append([*key, *(f"{weight:.4f}" for weight in gain.weights)])
+            mix_rows[-1] += [f"{gain.fixed_error:.6f}", f"{gain.single_error:.6f}"]
+            mix_rows[-1] += [f"{gain.error_share:.4f}", gain.better_seeds]
             matrix = result.correlations[scenario][:, i].mean(axis=0)
             for name, row in zip(SHORT_NAMES, matrix, strict=True):
                 correlation_rows.append([*key, name, *(f"{value:.4f}" for value in row)])
@@ -309,6 +413,17 @@ def save_tables(result: CheckResult, settings: Settings, output_dir: Path) -> li
         "best_model.csv": (
             ["scenariusz", "najlepszy przed", "najlepszy po", "inny średnio", replaced],
             best_rows,
+        ),
+        "fixed_weights.csv": (
+            [
+                *key,
+                *(f"średnia waga {name}" for name in SHORT_NAMES),
+                "nadwyżka błędu najlepszych stałych wag",
+                "nadwyżka błędu najlepszego modelu",
+                "iloraz",
+                "liczba ziaren z ilorazem poniżej 0,5",
+            ],
+            mix_rows,
         ),
         "chosen_settings.csv": (
             ["model", "ustawienie", "średni Brier Score na walidacji", "wybrane"],
@@ -351,6 +466,21 @@ def summary(result: CheckResult, settings: Settings) -> str:
         )
     outcome = "POTWIERDZONE" if assumption_holds(result.best) else "NIEPOTWIERDZONE"
     lines += ["", f"Założenie o zamianie miejsc na ziarnach rozwojowych: {outcome}"]
+
+    header = "".join(f"{name:>7}" for name in SHORT_NAMES)
+    header += f"{'błąd x 1000':>13}{'najl. model':>13}{'iloraz':>8}{'ziarna':>8}"
+    lines += ["", "Najlepsze stałe wagi (znają prawdziwe p, więc to dolna granica, nie metoda)"]
+    lines.append(f"{'':<30}{header}")
+    for scenario, gains in result.mix_gains.items():
+        for period, gain in zip(PERIOD_NAMES, gains, strict=True):
+            weights = "".join(f"{weight:>7.2f}" for weight in gain.weights)
+            errors = f"{1000 * gain.fixed_error:>13.2f}{1000 * gain.single_error:>13.2f}"
+            values = f"{weights}{errors}{gain.error_share:>8.2f}".replace(".", ",")
+            lines.append(f"{scenario:<16} {period:<13}{values}{gain.better_seeds:>8}")
+    lines.append("Ziarna: w ilu z nich błąd wag jest mniejszy niż połowa błędu najlepszego modelu")
+    after = result.mix_gains[MIX_SCENARIO][1]
+    outcome = "POTWIERDZONE" if after.is_confirmed else "NIEPOTWIERDZONE"
+    lines += ["", f"Modele uzupełniają się po zmianie {MIX_SCENARIO}: {outcome}"]
     return "\n".join(lines)
 
 
