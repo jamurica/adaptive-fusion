@@ -12,7 +12,7 @@ Podane terminy są propozycjami. Ostateczny termin złożenia pracy to koniec cz
 | 1 | Decyzje i sprawdzenie nowości rozwiązania | 17.01.2027 | w dyskusji |
 | 2 | Definicje D, Q, U, bramka i protokół oceny | 31.01.2027 | w dyskusji (jest wersja robocza) |
 | 3 | Szkielet kodu i dane syntetyczne | 14.02.2027 | zakończony |
-| 4 | Modele bazowe i prosta fuzja | 28.02.2027 | nierozpoczęty |
+| 4 | Modele bazowe i prosta fuzja | 28.02.2027 | w toku: modele bazowe, podział w czasie i równe wagi gotowe na danych syntetycznych |
 | 5 | Rozdział teoretyczny, pierwsza wersja | 7.03.2027 | nierozpoczęty |
 | 6 | Mechanizm autorski: sygnały, bramka, ablacje na danych syntetycznych | 21.03.2027 | nierozpoczęty |
 | 7 | Metody porównawcze | 4.04.2027 | nierozpoczęty |

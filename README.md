@@ -5,18 +5,22 @@ klasyfikatorów binarnych i dostosowuje ich wagi, gdy dane zmieniają się w cza
 
 ## Status
 
-**Gotowe są rama do oceny metod i generator danych syntetycznych. Właściwego algorytmu jeszcze nie ma.**
+**Gotowe są rama do oceny metod, generator danych syntetycznych i modele bazowe. Właściwego algorytmu jeszcze
+nie ma.**
 
 | Element | Stan |
 |---|---|
 | Pętla czasowa: najpierw predykcja, potem etykiety, na końcu zmiana wag | zaimplementowana i przetestowana |
 | Testy, że predykcja nie korzysta z etykiet z przyszłości | zaimplementowane |
 | Równe wagi, brak korekty kalibracji (punkty odniesienia) | zaimplementowane |
-| Brier Score, nadwyżka błędu i miara zmienności wag | zaimplementowane |
+| Brier Score, Log Loss, nadwyżka błędu i miara zmienności wag | zaimplementowane |
 | Dane syntetyczne: siedem scenariuszy ze znaną zmianą i prawdziwym prawdopodobieństwem | zaimplementowane i przetestowane |
+| Podział w czasie na uczenie, strojenie i test | zaimplementowany i przetestowany |
+| Modele bazowe: regresja logistyczna, Random Forest, XGBoost, MLP | zaimplementowane i przetestowane, uczone dotąd tylko na danych syntetycznych |
+| Sprawdzenie, czy po zmianie relacji najlepszy jest inny model | [potwierdzone](docs/METHOD.md#sprawdzenie-czy-wagi-mają-na-co-reagować) na 10 ziarnach rozwojowych |
 | Algorytm adaptacyjny z bramką i korekta kalibracji | tylko [opis](docs/METHOD.md), wersja robocza |
-| Dane rzeczywiste, modele bazowe, metody porównawcze | brak |
-| Wyniki eksperymentów | brak |
+| Dane rzeczywiste, metody porównawcze | brak |
+| Wyniki końcowych eksperymentów | brak |
 
 Kolejne etapy opisuje [roadmapa](docs/ROADMAP.md).
 
@@ -79,6 +83,23 @@ Polecenie zapisuje siedem plików PNG w `results/figures/`, po jednym na scenari
 `[synthetic]` pliku `config/default.toml`, a scenariusze opisuje
 [opis metody](docs/METHOD.md#dane-syntetyczne).
 
+## Sprawdzenie modeli bazowych
+
+```powershell
+.venv\Scripts\python -m adaptive_fusion.base_model_check
+```
+
+Polecenie wybiera ustawienia czterech modeli, uczy je dla dziesięciu ziaren rozwojowych i mierzy ich błąd
+w siedmiu scenariuszach. Na komputerze z 12 wątkami trwa około 40 sekund. W `results/base_models/` zapisuje
+siedem wykresów i cztery tabele CSV:
+
+| Plik | Zawartość |
+|---|---|
+| `excess_error.csv` | nadwyżka błędu modeli i równych wag przed zmianą i po niej |
+| `best_model.csv` | najlepszy model przed zmianą i po niej |
+| `error_correlations.csv` | korelacje błędów między modelami |
+| `chosen_settings.csv` | wyniki wszystkich sprawdzonych ustawień |
+
 ## Przykład użycia
 
 Dwa modele, dwie obserwacje i równe wagi. Zapisz kod w pliku, np. `przyklad.py`, w głównym katalogu
@@ -113,12 +134,16 @@ print(round(brier_score(result.corrected, stream.y), 4))  # 0.16
 | `src/adaptive_fusion/fusion.py` | łączenie modeli, interfejs metody ważenia, równe wagi |
 | `src/adaptive_fusion/correction.py` | interfejs korekty kalibracji, brak korekty |
 | `src/adaptive_fusion/prequential.py` | pętla czasowa |
-| `src/adaptive_fusion/metrics.py` | Brier Score, nadwyżka błędu i zmienność wag |
+| `src/adaptive_fusion/metrics.py` | Brier Score, Log Loss, nadwyżka błędu i zmienność wag |
 | `src/adaptive_fusion/synthetic.py` | generator danych syntetycznych |
 | `src/adaptive_fusion/synthetic_figures.py` | wykresy scenariuszy syntetycznych |
+| `src/adaptive_fusion/split.py` | podział w czasie na uczenie, strojenie i test |
+| `src/adaptive_fusion/base_models.py` | wybór ustawień i uczenie modeli bazowych, budowa strumienia |
+| `src/adaptive_fusion/base_model_check.py` | sprawdzenie, czy najlepszy model się zmienia |
+| `src/adaptive_fusion/base_model_figures.py` | wykresy tego sprawdzenia |
 | `config/default.toml` | domyślne ustawienia eksperymentu |
 | `tests/` | testy |
-| `docs/METHOD.md` | opis metody i danych syntetycznych, wersja robocza |
+| `docs/METHOD.md` | opis metody, danych syntetycznych i modeli bazowych, wersja robocza |
 | `docs/ROADMAP.md` | etapy projektu |
 | `pyproject.toml` | wersja Pythona, zależności i ustawienia narzędzi |
 

@@ -4,9 +4,10 @@
 Ten dokument jest aktualną specyfikacją projektu. Temat, zakres i pytania badawcze pochodzą z koncepcji
 pracy (dokument poza repozytorium).
 
-Gotowe są rama do oceny metod (patrz [README](../README.md)) i generator
-[danych syntetycznych](#dane-syntetyczne). Sam algorytm, czyli sygnały, propozycja, bramka i korekta, nie
-jest jeszcze zaimplementowany ani sprawdzony eksperymentalnie.
+Gotowe są rama do oceny metod (patrz [README](../README.md)), generator
+[danych syntetycznych](#dane-syntetyczne) i [modele bazowe](#modele-bazowe-i-podział-w-czasie). Sam
+algorytm, czyli sygnały, propozycja, bramka i korekta, nie jest jeszcze zaimplementowany ani sprawdzony
+eksperymentalnie.
 
 ## Pomysł w skrócie
 
@@ -183,8 +184,8 @@ Koncepcja opisuje także zmiany hipotezy, protokołu oceny, scenariuszy i zbior�
 
 ## Dane syntetyczne
 
-**Status: zaimplementowane i przetestowane.** Założenie o zachowaniu modeli bazowych (niżej) nie jest
-jeszcze sprawdzone.
+**Status: zaimplementowane i przetestowane.** Założenie o zachowaniu modeli bazowych jest
+[potwierdzone na ziarnach rozwojowych](#sprawdzenie-czy-wagi-mają-na-co-reagować).
 
 ### Intuicja
 
@@ -207,7 +208,7 @@ p_{nowe} = \sigma(x_1 + x_2 + (1 - 2k)\, x_3 x_4), \qquad y \sim \text{Bernoulli
 Przy $k = 0$ nic się nie zmienia, przy $k = 0{,}5$ iloczyn $x_3 x_4$ znika całkowicie, a przy $k = 1$
 wraca z odwrotnym znakiem.
 
-Cecha $x_5$ nie wpływa na etykietę i nigdy nie jest przekazywana modelom bazowym. Modele dostaną cechy
+Cecha $x_5$ nie wpływa na etykietę i nigdy nie jest przekazywana modelom bazowym. Modele dostają cechy
 $x_1, \dots, x_4$.
 
 **Zmiana stopniowa.** Udział nowej relacji $m_i$ rośnie liniowo od 0 do 1. $i$ to numer wiersza,
@@ -268,15 +269,15 @@ Wartości **nie pochodzą z literatury**.
 | `concept_strength` | 0,5 | siła zmiany relacji |
 | `class_share_after` | 0,2 | udział klasy 1 po zmianie |
 
-Modele bazowe będą się uczyć na pierwszych 40% paczek, czyli przed każdą zmianą, a test obejmie ostatnie
-40%. Zmiana w paczce 150 wypada więc wewnątrz testu: 30 paczek przed nią i 50 od niej do końca.
+Modele bazowe uczą się na pierwszych 40% paczek, czyli przed każdą zmianą, a test obejmuje ostatnie 40%.
+Zmiana w paczce 150 wypada więc wewnątrz testu: 30 paczek przed nią i 50 od niej do końca.
 
-### Założenie do sprawdzenia
+### Założenie o modelach
 
 Regresja logistyczna korzystająca z samych cech nie może odtworzyć iloczynu $x_3 x_4$, a pozostałe modele
-mogą się go nauczyć. **Zakładamy**, że gdy iloczyn osłabnie, modele zamienią się miejscami pod względem
-błędu, więc wagi będą miały na co reagować. Nie jest to jeszcze potwierdzone. Sprawdzi to następny etap,
-na wytrenowanych modelach.
+mogą się go nauczyć. **Założyliśmy**, że gdy iloczyn zniknie, modele zamienią się miejscami pod względem
+błędu, więc wagi będą miały na co reagować. Wynik jest w części
+[Sprawdzenie: czy wagi mają na co reagować](#sprawdzenie-czy-wagi-mają-na-co-reagować).
 
 ### Nadwyżka błędu
 
@@ -300,11 +301,153 @@ Pokazuje, ile dałoby się jeszcze poprawić, ale można ją policzyć tylko wte
 | wykresy scenariuszy | `synthetic_figures.py` |
 | testy | `tests/test_synthetic.py`, `tests/test_synthetic_figures.py` |
 
+## Modele bazowe i podział w czasie
+
+**Status: zaimplementowane i przetestowane.** Wyniki pochodzą wyłącznie z ziaren rozwojowych.
+
+### Trzy okresy
+
+Dane są dzielone na okresy w kolejności czasowej, zawsze na granicy paczki. Krótsza ostatnia paczka należy
+do testu.
+
+| Okres | Udział paczek | Paczki przy 200 | Do czego służy |
+|---|---|---|---|
+| uczenie | pierwsze 40% | 0-79 | uczenie modeli bazowych, potem modele są zamrożone |
+| strojenie | następne 20% | 80-119 | dobór parametrów metod fuzji |
+| test | ostatnie 40% | 120-199 | ocena; w danych rzeczywistych używany raz, na samym końcu |
+
+Strumień (`Stream`) zaczyna się po okresie uczenia, więc numeruje paczki od nowa: paczka 150 pełnych danych
+to paczka 70 strumienia.
+
+### Dlaczego wag nie wolno liczyć na wierszach uczących
+
+Model widział etykiety swoich wierszy uczących, więc jego błąd na nich jest sztucznie mały. Najbardziej
+zyskują na tym modele, które łatwo zapamiętują dane, a nie te, które dobrze przewidują nowe. Wagi policzone
+na takich wierszach nagradzałyby więc zapamiętywanie. Dlatego do strumienia trafiają tylko wiersze
+późniejsze. Granicę wyznaczają same modele, a kod odrzuca dane, które nie zaczynają się dokładnie od wierszy
+użytych do uczenia.
+
+### Modele
+
+Każdy model zwraca prawdopodobieństwo klasy 1. Kolumny macierzy P mają zawsze kolejność LR, RF, XGB, MLP.
+
+| Model | Na czym polega | Sprawdzane ustawienia |
+|---|---|---|
+| regresja logistyczna (LR) | $\sigma$ z ważonej sumy cech, więc bez iloczynów cech | `C`: 0,01; 0,1; 1; 10 |
+| Random Forest (RF) | średnia z wielu drzew uczonych na losowanych wierszach i cechach (Breiman, 2001) | 300 drzew; `min_samples_leaf`: 5, 20; `max_features`: `sqrt`, wszystkie |
+| XGBoost (XGB) | suma drzew, z których każde poprawia błędy poprzednich (Chen i Guestrin, 2016) | krok 0,05; `max_depth`: 2, 4; liczba drzew: 100, 300 |
+| MLP | sieć neuronowa z jedną warstwą ukrytą | neurony: 8, 32; `alpha`: 0,01, 1; do 1000 iteracji |
+
+Siatki są wartościami startowymi i **nie pochodzą z literatury**.
+
+- LR i MLP dostają cechy standaryzowane. Skalowanie jest częścią modelu i uczy się na tych samych wierszach.
+- Modele nie są osobno kalibrowane. Korekta jest zaplanowana dopiero po ich połączeniu.
+- `random_state` każdego modelu wynika z ziarna, więc powtórzone uczenie daje identyczne P.
+- **Tasowanie w MLP.** Sieć w każdej epoce czyta wiersze uczące w innej, losowej kolejności
+  (`shuffle=True`, wartość domyślna). To nie jest wyciek, bo tasowanie dotyczy tylko wierszy uczących.
+  Zakaz tasowania obejmuje podział na okresy i walidację. Wczesne zatrzymywanie jest wyłączone
+  (`early_stopping=False`), ponieważ odkładałoby losową część wierszy na własną walidację.
+
+### Wybór ustawień
+
+Wybór korzysta tylko z okresu uczenia, również w kolejności czasowej:
+
+1. każde ustawienie jest uczone na pierwszych 75% okresu uczenia (paczki 0-59),
+2. Brier Score jest liczony na ostatnich 25% (paczki 60-79),
+3. najlepsze ustawienie jest uczone ponownie na całym okresie uczenia.
+
+Dla danych syntetycznych każdy model ma jedno ustawienie, o najniższym średnim Brier Score dla dziesięciu
+ziaren rozwojowych. Dla każdego ziarna powtarzane jest tylko uczenie. Przy remisie wygrywa ustawienie
+wcześniejsze w siatce.
+
+**Dwa zestawy ziaren.** Ziarna 1000-1009 są rozwojowe: na nich wolno oglądać wyniki w trakcie budowy metody.
+Ziarna 5000-5099 są zarezerwowane dla końcowych eksperymentów i nie były jeszcze użyte. Wykresy samych
+danych syntetycznych korzystają z osobnego ziarna 42.
+
+| Model | Wybrane ustawienie | Brier Score na walidacji | Na brzegu siatki |
+|---|---|---|---|
+| LR | `C` = 1 | 0,1949 | nie |
+| RF | `min_samples_leaf` = 5, `max_features` = `sqrt` | 0,1832 | `min_samples_leaf` |
+| XGB | `max_depth` = 4, 300 drzew | 0,1790 | `max_depth`, liczba drzew |
+| MLP | 32 neurony, `alpha` = 1 | 0,1707 | neurony, `alpha` |
+
+W siatkach z dwiema wartościami każda leży na brzegu, więc ta informacja jest naprawdę istotna tylko dla
+LR. Nie wiadomo, czy większe drzewa w XGB albo większa sieć nie dałyby lepszego wyniku. Siatek nie
+rozszerzaliśmy. Żadne uczenie nie zostało przerwane limitem iteracji.
+
+### Sprawdzenie: czy wagi mają na co reagować
+
+**Wynik: założenie potwierdzone na ziarnach rozwojowych 1000-1009.**
+
+Kryterium było ustalone przed obliczeniami: w `concept_sudden`, `concept_gradual` i `both` średnio najlepszy
+model po zmianie musi być inny niż przed nią, i musi się to zdarzyć w co najmniej 8 z 10 ziaren.
+
+Średnia nadwyżka błędu pomnożona przez 1000 (mniej znaczy lepiej). „Przed” to paczki 80-149, „po” to paczki
+150-199, a w `concept_gradual` 170-199, czyli po zakończeniu przejścia. Przed zmianą wszystkie scenariusze
+mają te same dane, więc wiersz „przed” jest wspólny.
+
+| Scenariusz | LR | RF | XGB | MLP | Równe wagi | Najlepszy model | Inny niż przed zmianą |
+|---|---|---|---|---|---|---|---|
+| **przed zmianą**, wszystkie | 25,77 | 13,78 | 8,78 | 2,23 | 7,22 | MLP | |
+| **po:** `no_drift` | 25,64 | 13,99 | 8,90 | 2,24 | 7,27 | MLP | 0 z 10 ziaren |
+| `unused_feature` | 25,64 | 13,99 | 8,90 | 2,24 | 7,27 | MLP | 0 z 10 |
+| `data_drift` | 20,80 | 14,25 | 10,27 | 2,44 | 6,82 | MLP | 0 z 10 |
+| `concept_sudden` | 1,05 | 18,95 | 25,57 | 20,28 | 11,04 | LR | 10 z 10 |
+| `concept_gradual` | 1,06 | 18,80 | 25,59 | 20,26 | 11,00 | LR | 10 z 10 |
+| `both` | 0,93 | 17,94 | 24,71 | 14,98 | 9,52 | LR | 10 z 10 |
+| `class_share` | 77,80 | 65,51 | 60,33 | 54,10 | 58,94 | MLP | 0 z 10 |
+
+- **Gdy iloczyn znika**, LR przechodzi z ostatniego miejsca na pierwsze. Pozostałe modele nadal przewidują
+  z iloczynem, którego już nie ma, więc tracą.
+- **W `class_share`** kolejność modeli się nie zmienia, ale wszystkie zawyżają prawdopodobieństwo, bo znają
+  stary udział klas. Wagi nie usuną wspólnego błędu. To zadanie dla korekty kalibracji.
+- **Równe wagi** nie są tu najlepsze ani przed zmianą, ani po niej. W tych danych jeden model wyraźnie
+  przeważa nad resztą.
+
+**Co z tego nie wynika.** Zmiana jest celowo silna i wyraźna, a w danych rzeczywistych różnice mogą być dużo
+mniejsze. Wynik mówi tylko, że wagi mają na co reagować. Nie mówi, że zaplanowany algorytm zareaguje dobrze.
+
+### Zależność błędów modeli
+
+Korelacja błędów $\hat p - p$ między modelami, policzona osobno dla każdego ziarna i uśredniona:
+
+| Para modeli | Przed zmianą | Po: `concept_sudden` | Po: `both` | Po: `class_share` |
+|---|---|---|---|---|
+| LR i RF | 0,58 | 0,26 | 0,26 | 0,56 |
+| LR i XGB | 0,33 | 0,18 | 0,16 | 0,38 |
+| LR i MLP | 0,59 | 0,24 | 0,21 | 0,46 |
+| RF i XGB | 0,67 | 0,84 | 0,79 | 0,78 |
+| RF i MLP | 0,54 | 0,74 | 0,68 | 0,66 |
+| XGB i MLP | 0,37 | 0,84 | 0,78 | 0,73 |
+
+W `concept_gradual` wartości różnią się od `concept_sudden` o najwyżej 0,01, a w `no_drift`
+i `unused_feature` od wartości sprzed zmiany także o najwyżej 0,01. W `data_drift` są zbliżone do tych sprzed
+zmiany (różnica do 0,08).
+
+Uśrednianie pomaga najbardziej wtedy, gdy modele mylą się w różnych miejscach, bo błędy częściowo się znoszą.
+Po zniknięciu iloczynu RF, XGB i MLP mylą się podobnie, więc ich średnia usuwa mniej błędu, a LR wnosi coś
+innego. Dlatego macierz R w części szybkiej uwzględnia także współzależność błędów, a nie tylko ich wielkość.
+
+Korelacja pomija błąd wspólny dla wszystkich wierszy, na przykład stałe zawyżanie w `class_share`. Macierz
+R go uwzględnia, bo korzysta z błędów bez odejmowania średniej.
+
+### Gdzie to jest w kodzie
+
+| Element | Miejsce |
+|---|---|
+| udziały okresów, ziarna, siatki | `config/default.toml`, sekcje `[split]`, `[seeds]`, `[base_models]` |
+| okresy i numery paczek | `split.py` |
+| wybór ustawień, uczenie, macierz P, budowa strumienia | `base_models.py` |
+| sprawdzenie założenia i tabele | `base_model_check.py` |
+| wykresy | `base_model_figures.py` |
+| testy | `tests/test_split.py`, `tests/test_base_models.py`, `tests/test_base_model_check.py` |
+
 ## Plan oceny
 
-**Status: niezaimplementowane, z wyjątkiem Brier Score, nadwyżki błędu i miary zmienności wag.**
+**Status: niezaimplementowane, z wyjątkiem Brier Score, Log Loss, nadwyżki błędu i miary zmienności wag.**
 
-Miara główna: Brier Score. Miara dodatkowa: Log Loss. Na danych syntetycznych także nadwyżka błędu.
+Miara główna: Brier Score. Miara dodatkowa: Log Loss, liczony po przycięciu prawdopodobieństw do
+[0,001; 0,999]. Na danych syntetycznych także nadwyżka błędu.
 
 **Metody porównawcze**
 
@@ -359,6 +502,9 @@ Opisy pochodzą z bibliografii koncepcji pracy.
 - Bernaciak, D., Griffin, J. E. (2024). A loss discounting framework for model averaging and selection
   in time series models. *International Journal of Forecasting*.
   <https://doi.org/10.1016/j.ijforecast.2024.03.001>
+- Breiman, L. (2001). Random Forests. *Machine Learning*. <https://doi.org/10.1023/A:1010933404324>
+- Chen, T., Guestrin, C. (2016). XGBoost: A Scalable Tree Boosting System. *KDD*.
+  <https://doi.org/10.1145/2939672.2939785>
 - Davis, S. E., Greevy, R. A. Jr., Fonnesbeck, C., Lasko, T. A., Walsh, C. G., Matheny, M. E. (2019).
   A nonparametric updating method to correct clinical prediction model drift. *JAMIA*.
   <https://doi.org/10.1093/jamia/ocz127>
