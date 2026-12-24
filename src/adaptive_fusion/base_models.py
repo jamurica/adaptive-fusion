@@ -104,18 +104,31 @@ def validation_scores(
     Every model is fitted on the first part of the training period and judged on its last part.
     measure(p, y) is the error, by default the Brier Score.
     """
+    return {
+        name: [
+            setting_score(X, y, feature_columns, periods, name, settings, seed, measure)
+            for settings in grid_settings(grids, name)
+        ]
+        for name in MODEL_NAMES
+    }
+
+
+def setting_score(
+    X: np.ndarray,
+    y: np.ndarray,
+    feature_columns: Sequence[int],
+    periods: Periods,
+    name: str,
+    settings: dict,
+    seed: int,
+    measure: Callable[[np.ndarray, np.ndarray], float],
+) -> float:
+    """Return the validation error of one setting of one model, as in validation_scores."""
     X, y = _checked_data(X, y, periods)
     X = X[:, tuple(feature_columns)]
-    scores = {}
-    for name in MODEL_NAMES:
-        random_state = model_random_state(seed, name)
-        scores[name] = []
-        for settings in grid_settings(grids, name):
-            model = make_model(name, settings, random_state)
-            _fit(model, X[periods.fitting], y[periods.fitting])
-            p = _probability(model, X[periods.validation])
-            scores[name].append(measure(p, y[periods.validation]))
-    return scores
+    model = make_model(name, settings, model_random_state(seed, name))
+    _fit(model, X[periods.fitting], y[periods.fitting])
+    return measure(_probability(model, X[periods.validation]), y[periods.validation])
 
 
 def choose_settings(scores: Sequence[dict[str, list[float]]], grids: ModelGrids) -> dict[str, dict]:

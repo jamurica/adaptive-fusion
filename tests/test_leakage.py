@@ -51,10 +51,10 @@ def make_config(label_delay):
     return Config(seed=0, batch_size=BATCH_SIZE, label_delay=label_delay)
 
 
-def first_changed_batch(before, after):
+def first_changed_batch(before, after, batch_size=BATCH_SIZE):
     """Return the first batch whose prediction or weights differ, or None if nothing differs."""
-    for t in range(N_BATCHES):
-        rows = slice(t * BATCH_SIZE, (t + 1) * BATCH_SIZE)
+    for t in range(len(before.weights)):
+        rows = slice(t * batch_size, (t + 1) * batch_size)
         same = (
             np.array_equal(before.fused[rows], after.fused[rows])
             and np.array_equal(before.corrected[rows], after.corrected[rows])
@@ -65,20 +65,22 @@ def first_changed_batch(before, after):
     return None
 
 
-def check_no_leakage(run_function, method, correction, config):
+def check_no_leakage(run_function, method, correction, config, stream=None):
     """Reverse all labels from batch t onwards and find the first prediction that reacts.
 
     Labels of batch t arrive after batch t + label_delay has been predicted. The first reaction
     must therefore be visible exactly one batch later, or not at all if the stream has ended.
     An earlier reaction is a leak. A missing reaction would mean that the test checks nothing.
     """
-    stream = make_stream()
+    stream, size = stream or make_stream(), config.batch_size
     before = run_function(stream, method, correction, config)
-    for t in range(N_BATCHES):
-        after = run_function(reverse_labels_from(stream, t), method, correction, config)
+    n_batches = len(before.weights)
+    for t in range(n_batches):
+        after = run_function(reverse_labels_from(stream, t, size), method, correction, config)
         first_allowed = t + config.label_delay + 1
-        expected = first_allowed if first_allowed < N_BATCHES else None
-        assert first_changed_batch(before, after) == expected, f"labels changed from batch {t}"
+        expected = first_allowed if first_allowed < n_batches else None
+        changed = first_changed_batch(before, after, size)
+        assert changed == expected, f"labels changed from batch {t}"
 
 
 def check_fair_judging(method):

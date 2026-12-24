@@ -65,10 +65,10 @@ def make_stream(n=38, n_models=3):
     )
 
 
-def reverse_labels_from(stream, t):
+def reverse_labels_from(stream, t, batch_size=BATCH_SIZE):
     """Return the same stream with all labels reversed from batch t onwards."""
     y = stream.y.copy()
-    y[t * BATCH_SIZE :] = 1 - y[t * BATCH_SIZE :]
+    y[t * batch_size :] = 1 - y[t * batch_size :]
     return Stream(P=stream.P, y=y, X=stream.X)
 
 
