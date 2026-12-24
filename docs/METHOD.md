@@ -52,7 +52,7 @@ $a$ i $d$, ponieważ $g_i$ oznacza zysk.
 Wagi $w_{prev}$ są porównywane z wcześniejszą propozycją $v_{prev}$, wyłącznie na paczkach, których
 etykiet ani te wagi, ani ta propozycja nie widziały. Domyślnie jest to jedna, najnowsza paczka.
 
-Przy oknie 2 lub 4 paczek na każdej paczce porównywane są wagi i propozycja, które obowiązywały **tuż
+Przy oknie 2, 4 lub 8 paczek na każdej paczce porównywane są wagi i propozycja, które obowiązywały **tuż
 przed ujawnieniem jej etykiet**. Dla starszych paczek $w_{prev}$ i $v_{prev}$ oznaczają więc wartości
 z tamtej chwili, a nie obecne wagi i najnowszą propozycję. Zyski ze wszystkich paczek okna są potem
 łączone.
@@ -208,12 +208,12 @@ stałego kroku. Liczby są w części [Co daje korekta](#co-daje-korekta).
 ## Wartości startowe
 
 Poniższe wartości dotyczą algorytmu z bramką, są punktem wyjścia i **nie pochodzą z literatury**. Sprawdzane
-wartości strojonych parametrów są w [siatkach](#siatki-po-12-ustawień).
+wartości strojonych parametrów są w [siatkach](#siatki-po-24-ustawienia).
 
 | Parametr | Wartość | Strojony |
 |---|---|---|
 | $r_{max}$ | 0,05 | tak |
-| okno dowodów | 1 paczka (do wyboru 1, 2 lub 4) | tak |
+| okno dowodów | 1 paczka (do wyboru 1, 2, 4 lub 8) | tak |
 | $b$ | 1 | nie |
 | kroki $\varepsilon_m$ | 2, 5, 15, 50% | nie |
 | zapominanie w piątym źródle (DMA) | 0,9 | nie |
@@ -453,8 +453,8 @@ danych syntetycznych korzystają z osobnego ziarna 42.
 | MLP | 32 neurony, `alpha` = 1 | 0,1707 | neurony, `alpha` |
 
 W siatkach z dwiema wartościami każda leży na brzegu, więc ta informacja jest naprawdę istotna tylko dla
-LR. Nie wiadomo, czy większe drzewa w XGB albo większa sieć nie dałyby lepszego wyniku. Siatek nie
-rozszerzaliśmy. Żadne uczenie nie zostało przerwane limitem iteracji.
+LR. Nie wiadomo, czy większe drzewa w XGB albo większa sieć nie dałyby lepszego wyniku. Siatek modeli
+bazowych nie rozszerzaliśmy. Żadne uczenie nie zostało przerwane limitem iteracji.
 
 ### Sprawdzenie: czy wagi mają na co reagować
 
@@ -663,17 +663,18 @@ jest lekko zaniżony. Uczciwe porównanie da dopiero test na ziarnach 5000-5099.
 | błąd scenariusza podzielony przez błąd równych wag | 4 paczki | 10% | nie |
 
 `class_share` nie decyduje o wyborze. Trzeci sposób zmienia okno, ale różnica jest minimalna. Średni błąd całej
-siatki:
+[siatki](#siatki-po-24-ustawienia):
 
-| Okno | Krok 5% | Krok 10% | Krok 20% | Krok 50% |
-|---|---|---|---|---|
-| 2 | 3,22 | **3,08** | 3,24 | 3,81 |
-| 4 | 3,27 | 3,08 | 3,14 | 3,43 |
-| 8 | 3,40 | 3,14 | 3,08 | 3,15 |
+| Okno | Krok 1% | Krok 2% | Krok 5% | Krok 10% | Krok 20% | Krok 50% |
+|---|---|---|---|---|---|---|
+| 2 | 5,03 | 4,02 | 3,22 | **3,08** | 3,24 | 3,81 |
+| 4 | 5,09 | 4,09 | 3,27 | 3,08 | 3,14 | 3,43 |
+| 8 | 5,21 | 4,25 | 3,40 | 3,14 | 3,08 | 3,15 |
+| 32 | 5,94 | 5,25 | 4,49 | 4,09 | 3,85 | 3,69 |
 
-Przy dłuższym oknie najlepszy jest dłuższy krok, a najlepsze ustawienia każdego okna różnią się o mniej niż 0,01.
-Brzeg siatki ma więc tu małe znaczenie. Siatki nie rozszerzaliśmy. Wszystkie trzy wybory są takie same jak przy oknie
-korekty 8.
+Krok 1%, krok 2% i okno 32 dodano przy poszerzeniu siatki. Żadne nowe ustawienie nie jest lepsze od starych, a wszystkie trzy
+wybory zostały takie same. Przy dłuższym oknie najlepszy jest dłuższy krok. Najlepsze ustawienia okien 2, 4 i 8 różnią się
+o mniej niż 0,01, więc brzeg siatki ma tu małe znaczenie.
 
 **Margines $\delta$ (tymczasowy):** 2% średniego zysku stałego kroku względem równych wag, czyli
 $0{,}02 \cdot (7{,}65 - 3{,}08) / 1000 \approx 0{,}0000915$. Przy oknie korekty 8 było to 0,0000916.
@@ -833,7 +834,7 @@ bramki, a nie autorska część pracy.
 ### Wspólne zasady
 
 - Każda metoda zaczyna od równych wag, przechodzi przez tę samą pętlę i ma na wyjściu tę samą korektę z oknem 12 paczek.
-- Każda ma 12 ustawień. Wspólne ustawienie dla wszystkich scenariuszy jest wybierane tak samo jak dla stałego kroku.
+- Każda ma 24 ustawienia. Wspólne ustawienie dla wszystkich scenariuszy jest wybierane tak samo jak dla stałego kroku.
 - DMA, QP-Bayes i BOA pamiętają przeszłość w swoim stanie. Każda ujawniona paczka wchodzi do niego dokładnie raz i po
   kolei, także przy opóźnionych etykietach.
 - **Na czym uczy się korekta.** Zasada jest jedna dla wszystkich metod: $q$ z ostatnich 12 paczek jest liczone od nowa
@@ -854,8 +855,8 @@ z wyrazem wolnym:
 $$q_i = \sigma\Big(\beta_0 + \sum_j \beta_j\, z_{ij}\Big), \qquad
 \min_{\beta_0,\, \beta}\ C \sum_i \text{LogLoss}_i + \tfrac12 \lVert \beta \rVert^2$$
 
-$z_{ij}$ to $p_{ij}$ albo $\text{logit}(p_{ij})$ po przycięciu do [0,001; 0,999]. Siatka: dwa rodzaje wejścia i `C` równe
-0,001; 0,01; 0,1; 1; 10; 100.
+$z_{ij}$ to $p_{ij}$ albo $\text{logit}(p_{ij})$ po przycięciu do [0,001; 0,999]. Siatka: dwa rodzaje wejścia i `C` od
+0,00001 do 1 000 000, co dziesięć razy.
 
 **Różnice względem oryginału.** Pomysł pochodzi z pracy Tinga i Wittena (1999): drugi poziom łączy prawdopodobieństwa
 modeli, a nie same etykiety. U nas drugim poziomem jest regresja logistyczna, a jej dane to późniejszy okres, a nie
@@ -875,7 +876,7 @@ $$w_j = \frac{b_j^{-k}}{\sum_m b_m^{-k}}$$
 **Przykład.** Dla $b = (0{,}16;\ 0{,}20)$ i $k = 10$ iloraz wag to $(0{,}20 / 0{,}16)^{10} \approx 9{,}31$, więc wagi wynoszą
 (0,9030; 0,0970).
 
-Siatka: $L$ = 4, 8, 16 i $k$ = 20, 40, 80, 160. Potęgi są tak duże, bo Brier Score modeli niewiele się różnią. Dlatego
+Siatka: $L$ = 4, 8, 16, 32 i $k$ = 10, 20, 40, 80, 160, 320. Potęgi są tak duże, bo Brier Score modeli niewiele się różnią. Dlatego
 program liczy na logarytmach. Brier Score równy 0 jest podnoszony do $10^{-12}$, bo 0 nie ma logarytmu.
 
 **Czego metoda nie widzi.** Ocenia każdy model osobno. Pomija korektę i to, że błędy modeli mogą się znosić.
@@ -901,7 +902,8 @@ na stałe. Wagi na następną paczkę to $\text{flat}_\alpha(\pi)$.
   czyli ta, która lepiej przewidziała paczkę. Przy remisie $\alpha = 1$, czyli brak zapominania. Remis to różnica
   logarytmów poniżej $10^{-12}$, żeby nie decydowały błędy zaokrągleń.
 
-Siatka: $g$ = 0,5; 0,7; 0,8; 0,9; 0,95; 0,99, w wersji stałej albo przełączanej.
+[Siatka](#siatki-po-24-ustawienia): 12 wartości $g$ od 0,5 do 1, w wersji stałej albo przełączanej. Dla $g = 1$ obie wersje są
+identyczne.
 
 **Przykład.** $\pi = (0{,}7;\ 0{,}3)$, jedna obserwacja, $p = (0{,}8;\ 0{,}6)$, $\alpha = 0{,}9$. Po spłaszczeniu wagi to (0,682; 0,318).
 
@@ -943,7 +945,8 @@ $$w = \arg\min_{w \ge 0,\ \sum w_j = 1}\ (w - \mu_{new})^\top H\, (w - \mu_{new}
   identyczne. Nasza siatka $r$ i $s_0$ jest stała, więc 2,8 wpływa też na to, jakie tempa zmian w ogóle sprawdzamy.
 - $\mu$ może wyjść poza dozwolone wagi. Rzutowane są tylko wagi używane do prognozy.
 
-Siatka: $r$ = 0,0001; 0,0003; 0,001; 0,003; 0,01; 0,03 i $s_0$ = 0,01; 0,1.
+[Siatka](#siatki-po-24-ustawienia): 12 wartości $r$ od 0 do 0,1 i $s_0$ = 0,01; 0,1. Przy $r = 0$ metoda zakłada, że najlepsze wagi
+nigdy się nie zmieniają, więc z każdą paczką jest ich coraz pewniejsza.
 
 **Druga wersja, bez widzenia korekty:** $A = P$ i $b = y$, jak w oryginale. Korekta nadal poprawia wynik końcowy. Ta wersja jest
 strojona osobno na tej samej siatce i ma własny wiersz w tabelach.
@@ -978,7 +981,7 @@ R_j \leftarrow (1 - \xi) R_j + \sum_i r_{ij}\,(1 - \eta_j r_{ij})$$
 
 $$u_j \propto \eta_j\, e^{\eta_j R_j}, \qquad w_j = (1 - \varphi)\, u_j + \varphi / M$$
 
-Siatka: $\xi$ = 0; 0,01; 0,03; 0,05; 0,1; 0,2 i $\varphi$ = 0; 0,02.
+[Siatka](#siatki-po-24-ustawienia): 12 wartości $\xi$ od 0 do 0,5 i $\varphi$ = 0; 0,02.
 
 **Przykład.** Wagi (0,5; 0,5), jedna obserwacja, $p = (0{,}8;\ 0{,}4)$, $y = 1$, bez korekty, $\xi = 0$.
 
@@ -1026,7 +1029,7 @@ obejrzeniem wyników. Różnica jest wyraźna, gdy spełnione są oba warunki:
 - ta sama strona wygrywa w co najmniej 8 z 10 ziaren.
 
 **Uwaga.** Ustawienia wybrano na tych samych przebiegach, na których podajemy błędy, więc są one lekko zaniżone. Dotyczy
-to stałego kroku i wszystkich rywali, bo każda metoda miała 12 ustawień. Rozstrzygnie dopiero test na ziarnach 5000-5099.
+to stałego kroku i wszystkich rywali, bo każda metoda miała 24 ustawienia. Rozstrzygnie dopiero test na ziarnach 5000-5099.
 
 #### Wybrane ustawienia
 
@@ -1041,8 +1044,16 @@ to stałego kroku i wszystkich rywali, bo każda metoda miała 12 ustawień. Roz
 | BOA | zapominanie 0,05, stały udział 0,02 | stały udział |
 
 $s_0$ i stały udział mają w siatce tylko dwie wartości, więc każda z nich leży na brzegu. Prawie nic od nich tu nie
-zależy: przy wybranej wartości drugiego parametru druga możliwość zmienia średni błąd najwyżej o 0,001. Siatek nie
-rozszerzaliśmy.
+zależy: przy wybranej wartości drugiego parametru druga możliwość zmienia średni błąd najwyżej o 0,001.
+
+**Co zmieniło poszerzenie siatek z 12 do 24 ustawień?** Na danych syntetycznych prawie nic:
+
+- wszystkie najdokładniejsze ustawienia, ich błędy, ruch wag i kolejność metod zostały takie same,
+- $\delta$ została taka sama, około 0,0000915,
+- zmieniło się tylko [najspokojniejsze ustawienie](#ustawienia-najspokojniejsze) DMA,
+- na brzegu nadal leżą okno 2 stałego kroku oraz $s_0$ i stały udział, które mają po dwie wartości.
+
+Wszystkie dopasowania stackingu się zbiegły.
 
 #### Ustawienia najspokojniejsze
 
@@ -1054,12 +1065,15 @@ dla każdego ustawienia, więc obliczeń nie trzeba było powtarzać. $\delta \a
 | stały krok | najdokładniejsze | okno 2, krok 10% | 3,08 | 3,89 | 4,62 | 4,26 |
 | | najspokojniejsze | okno 8, krok 10% | 3,14 | 5,48 | 1,95 | 1,54 |
 | DMA | najdokładniejsze | zapominanie 0,9, stałe | 2,96 | 4,16 | 4,27 | 2,80 |
-| | najspokojniejsze | zapominanie 0,99, przełączane | 3,01 | 4,68 | 2,13 | 0,49 |
+| | najspokojniejsze | zapominanie 1 | 3,01 | 4,73 | 2,04 | 0,42 |
 | QP-Bayes | najdokładniejsze | $r$ = 0,01, $s_0$ = 0,1 | 2,97 | 3,68 | 6,91 | 6,57 |
 | | najspokojniejsze | $r$ = 0,003, $s_0$ = 0,1 | 3,01 | 4,92 | 4,13 | 3,78 |
 | QP-Bayes, wagi nie widzą korekty | oba | $r$ = 0,01, $s_0$ = 0,1 | 2,93 | 4,13 | 6,18 | 5,51 |
 | BOA | najdokładniejsze | zapominanie 0,05, stały udział 0,02 | 3,01 | 4,68 | 3,49 | 2,62 |
 | | najspokojniejsze | zapominanie 0,05, stały udział 0 | 3,01 | 4,86 | 3,37 | 2,44 |
+
+W siatce z 12 ustawieniami najspokojniejsze DMA miało zapominanie 0,99 z przełączaniem: błąd 3,01, tuż po zmianie 4,68, ruch wag
+2,13, a w `no_drift` 0,49. Pozostałe wiersze się nie zmieniły. $g = 1$ oznacza brak zapominania.
 
 Spokój kosztuje tuż po zmianie: najspokojniejszy stały krok ma tam błąd 5,48 zamiast 3,89. Tabelę zapisuje `elec2_check`
 w `results/elec2/synthetic_settings.csv`.
@@ -1198,9 +1212,9 @@ zablokować adaptację.
 ## Zasady strojenia
 
 **Status: wykonane dla stałego kroku i metod porównawczych na danych syntetycznych i na okresie strojenia Elec2, reszta
-zaplanowana.** To wartości
-startowe i zasady wybrane przez autora pracy przed właściwymi eksperymentami. **Nie pochodzą z literatury.** Paczki są
-numerowane w pełnych danych.
+zaplanowana.** To wartości startowe i zasady wybrane przez autora pracy. **Nie pochodzą z literatury.** Część z nich zmieniono po
+wynikach na danych do strojenia, ale przed użyciem danych testowych, i jest to zaznaczone. Paczki są numerowane w pełnych
+danych.
 
 ### Dane syntetyczne
 
@@ -1227,24 +1241,32 @@ Podział i wyniki dla pierwszego zbioru są w dokumencie [Elec2](ELEC2.md).
 
 ### Wybór ustawień do porównań
 
-**Status: zaimplementowane w `setting_choice.py` i stosowane od sprawdzenia Elec2. Promotorka jeszcze tej zasady nie
-potwierdziła.**
+**Status: zaimplementowane w `setting_choice.py` dla metod porównawczych i stosowane od sprawdzenia Elec2. Część o bramce to
+tylko zasada, bo bramki jeszcze nie ma. Promotorka jeszcze niczego z tej części nie potwierdziła.**
 
 Każda strojona metoda dostaje ustawienie **najdokładniejsze**, czyli o najmniejszym błędzie. Stały krok, DMA, obie wersje
 QP-Bayes i BOA dostają też ustawienie **najspokojniejsze**: o najmniejszym ruchu wag spośród tych, których błąd jest większy
 od najmniejszego błędu tej metody najwyżej o $\delta$. Może to być to samo ustawienie. Przy równym ruchu wag wygrywa mniejszy
 błąd, a potem wcześniejsze miejsce w siatce.
 
-- **Błąd** bramki porównujemy z najdokładniejszym ustawieniem metody odniesienia, a **stabilność wag** z jej ustawieniem
+**Bramka będzie miała jedno ustawienie do wszystkich warunków: najspokojniejsze.** Wybiera się je tak samo: spośród tych,
+których błąd jest większy od jej najmniejszego błędu najwyżej o $\delta$, z tymi samymi zasadami przy remisie.
+
+- **Błąd** bramki porównujemy z najdokładniejszym ustawieniem rywala, a **stabilność wag** z jego ustawieniem
   najspokojniejszym.
-- **Bramka** będzie miała jedno ustawienie: swoje najdokładniejsze.
+- Stały krok do **warunku adaptacji** dobieramy do ruchu wag tego samego ustawienia bramki.
 
 **Przykład.** Trzy ustawienia mają błędy 0,100, 0,101 i 0,103 oraz ruch wag 5, 3 i 1. Dla $\delta = 0{,}0015$ najdokładniejsze
 jest pierwsze, a najspokojniejsze drugie. Trzecie jest spokojniejsze, ale ma za duży błąd.
 
-**Skąd ta zasada.** Trzeba to opisać uczciwie: wybrano ją **po zobaczeniu wyników** porównania metod na ziarnach rozwojowych
-i po próbie poza tym repozytorium. Utrudnia ona bramce zadanie, bo wymaga mniejszego błędu i większego spokoju niż dwa różne
-ustawienia tej samej metody.
+**Skąd ta zasada.** Trzeba to opisać uczciwie:
+
+- Dwa ustawienia rywali przyjęto **po zobaczeniu wyników** porównania metod na ziarnach rozwojowych i po próbie poza tym
+  repozytorium. Utrudnia to bramce zadanie, bo wymaga małego błędu i dużego spokoju wobec dwóch różnych ustawień tej samej
+  metody.
+- Wcześniejsza wersja tego dokumentu dawała bramce ustawienie najdokładniejsze. Obecną zasadę, czyli najspokojniejsze,
+  przyjęto **po wynikach pierwszego sprawdzenia Elec2 i po próbach poza tym repozytorium**. Ułatwia ona bramce warunek
+  stabilności, a utrudnia warunek błędu.
 
 ### Warunki hipotezy i margines $\delta$
 
@@ -1256,22 +1278,43 @@ Koncepcja uznaje hipotezę za potwierdzoną, gdy spełnione są trzy warunki. �
 3. **Adaptacja:** w 20 paczkach po znanej zmianie błąd jest mniejszy niż przy stałym kroku, który zmienia wagi
    równie mocno jak bramka. Ten warunek się nie zmienił.
 
+**Hipotezę rozstrzygają tylko dane syntetyczne.** Warunek 3 wymaga znanego momentu zmiany, a na Elec2 go nie znamy. Wyniki
+z Elec2 pokazują warunki błędu i stabilności, każdy osobno, ale same nie potwierdzają hipotezy.
+
 **Hipotezę rozstrzyga tylko porównanie ze stałym krokiem.** Osobny wniosek, że sama bramka jest przydatna, wymaga spełnienia
 warunków 1 i 2 także względem **każdej** z metod DMA, QP-Bayes (w obu wersjach) i BOA. Błąd tuż po zmianie podajemy dla
 wszystkich metod.
 
-$\delta$ to 2% średniego zysku, jaki najlepszy stały krok daje względem równych wag z tą samą korektą:
+**Dane syntetyczne:** $\delta$ to 2% średniego zysku, jaki najlepszy stały krok daje względem równych wag z tą samą korektą,
+w paczkach 120-199 ziaren rozwojowych. Wynosi około
+0,0000915, tak samo dla starych i nowych siatek.
 
-- dane syntetyczne: paczki 120-199 ziaren rozwojowych,
-- dane rzeczywiste: ostatnie dwie trzecie okresu strojenia. Gdy stały krok nie daje zysku, $\delta$ to 0,3% Brier Score
-  równych wag.
+**Dane rzeczywiste:** $\delta$ to większa z dwóch liczb, policzona na ostatnich dwóch trzecich okresu strojenia:
 
-Dla danych syntetycznych $\delta \approx 0{,}0000915$. To wartość **tymczasowa**, policzona z nadwyżki błędu. Różnica
-nadwyżek dwóch metod ma tę samą wartość oczekiwaną co różnica ich Brier Score, bo losowość etykiet dodaje do obu
-tyle samo. Dla Elec2 $\delta \approx 0{,}000335$, również tymczasowo.
+$$\delta = \max\big(0{,}02 \cdot (BS_{r\acute{o}wne} - BS_{krok}),\ 0{,}003 \cdot BS_{r\acute{o}wne}\big)$$
+
+$BS$ to Brier Score z korektą równych wag i najlepszego stałego kroku. Druga liczba jest potrzebna, bo gdy zysk jest bardzo
+mały, 2% z niego to margines prawie zerowy. **Przykład:** przy błędzie równych wag 0,10 i zysku 0,02 wychodzi
+$\max(0{,}0004;\ 0{,}0003) = 0{,}0004$, a przy zysku 0,01 wychodzi $\max(0{,}0002;\ 0{,}0003) = 0{,}0003$. Każda wersja cech Elec2
+ma własną $\delta$: 0,0002967 dla „relative” i 0,0004458 dla „levels”. W obu zdecydowała druga liczba. W pierwszym sprawdzeniu,
+z samą regułą 2%, $\delta$ dla „levels” wynosiła 0,0003353.
 
 **Warunek 3 ma własny stały krok.** Spośród ustawień stałego kroku, których ruch wag wynosi od 100 do 125% ruchu wag
 bramki, wybierane jest to o najniższym błędzie.
+
+### Kiedy zmienianie wag było potrzebne
+
+**Status: zaimplementowane w `elec2_check.py`.** Piszemy, że na danym zbiorze zmienianie wag było potrzebne, tylko gdy
+spełnione są oba warunki:
+
+- najlepszy stały krok ma mniejszy błąd niż [stałe zoptymalizowane wagi](#punkty-odniesienia),
+- cały 95% przedział tej różnicy leży poniżej zera (losowanie bloków po 10 kolejnych paczek).
+
+Pojedynczy model i stałe wagi zawsze mają nieruchome wagi, więc sama stabilność niczego nie dowodzi. Liczy się dopiero tam,
+gdzie zmienianie wag było potrzebne albo gdzie bramka ma je powstrzymać bez straty.
+
+**Wynik na okresie strojenia Elec2:** dla cech „levels” tak, dla „relative” nie. Liczby i zastrzeżenia są w
+[dokumencie o Elec2](ELEC2.md#odpowiedzi).
 
 ### Progi sygnału D
 
@@ -1281,22 +1324,31 @@ bramki, wybierane jest to o najniższym błędzie.
 - **Dane rzeczywiste:** każdy zbiór ma własne $\kappa_0$, wyznaczone z jego okresu strojenia.
 - W obu przypadkach $\kappa_1 = 2\kappa_0$.
 
-### Siatki po 12 ustawień
+### Siatki po 24 ustawienia
 
 | Metoda | Pierwszy parametr | Drugi parametr |
 |---|---|---|
-| stały krok | okno: 2, 4 lub 8 paczek | krok: 5, 10, 20 lub 50% |
-| bramka | okno dowodów: 1, 2 lub 4 paczki | $r_{max}$: 1, 2, 5 lub 10% |
-| kilka stałych kroków równolegle | okno: 2, 4 lub 8 paczek | zapominanie: cztery wartości, w tym 0,95 |
-| stacking | wejście: prawdopodobieństwa lub logity | `C`: 0,001; 0,01; 0,1; 1; 10; 100 |
-| ważenie według straty | okno: 4, 8 lub 16 paczek | potęga: 20, 40, 80 lub 160 |
-| DMA | zapominanie: 0,5; 0,7; 0,8; 0,9; 0,95; 0,99 | stałe lub przełączane |
-| QP-Bayes, każda z dwóch wersji osobno | $r$: 0,0001; 0,0003; 0,001; 0,003; 0,01; 0,03 | $s_0$: 0,01 lub 0,1 |
-| BOA | zapominanie: 0; 0,01; 0,03; 0,05; 0,1; 0,2 | stały udział: 0 lub 0,02 |
+| stały krok | okno: 2, 4, 8 lub 32 paczki | krok: 1, 2, 5, 10, 20 lub 50% |
+| stacking | wejście: prawdopodobieństwa lub logity | `C`: od 0,00001 do 1 000 000, co dziesięć razy |
+| ważenie według straty | okno: 4, 8, 16 lub 32 paczki | potęga: 10, 20, 40, 80, 160 lub 320 |
+| DMA | zapominanie $g$: 0,5; 0,7; 0,8; 0,9; 0,95; 0,97; 0,98; 0,99; 0,995; 0,998; 0,999; 1 | stałe lub przełączane |
+| QP-Bayes, każda z dwóch wersji osobno | $r$: 0; 0,000001; 0,000003; 0,00001; 0,00003; 0,0001; 0,0003; 0,001; 0,003; 0,01; 0,03; 0,1 | $s_0$: 0,01 lub 0,1 |
+| BOA | zapominanie $\xi$: 0; 0,003; 0,01; 0,02; 0,03; 0,05; 0,1; 0,15; 0,2; 0,3; 0,4; 0,5 | stały udział: 0 lub 0,02 |
+| bramka (niezaimplementowana) | okno dowodów: 1, 2, 4 lub 8 paczek | $r_{max}$: 1, 2, 5, 10, 20 lub 50% |
+| kilka stałych kroków równolegle, bez bramki (niezaimplementowane) | okno: 2, 4, 8 lub 32 paczki | zapominanie: 0,8; 0,9; 0,95; 0,98; 0,99 lub 1 |
 
-Dla bramki zostanie wybrane jedno ustawienie, najdokładniejsze. Każda metoda ma tyle samo ustawień, więc żadna nie zyskuje dzięki dłuższemu szukaniu. Propozycja wewnątrz bramki
-nie jest strojona: ma okno 2 paczek i zapominanie 0,95. Żeby pokazać wpływ samej bramki, w porównaniach podajemy też
-kilka stałych kroków z tymi samymi stałymi ustawieniami.
+- **Każda metoda ma tyle samo ustawień**, więc żadna nie zyskuje dzięki dłuższemu szukaniu. DMA ma 23 różne, bo dla $g = 1$
+  wersja stała i przełączana to ta sama metoda.
+- **Każde stare ustawienie jest w nowej siatce.** Pierwsze siatki miały po 12 ustawień.
+- **To jedyne poszerzenie.** Zrobiono je po zobaczeniu wyników pierwszego sprawdzenia Elec2, w którym kilka metod wybrało
+  ustawienie na brzegu. Na Elec2 [znowu wygrały brzegi](ELEC2.md#metody-fuzji), a siatki zostają bez zmian.
+- **$r = 0$, $\xi = 0$ i $g = 1$ to naturalne granice, a nie brzegi.** Oznaczają brak zmian najlepszych wag albo brak
+  zapominania, więc dalej już nic nie ma.
+- Te same siatki obowiązują na danych syntetycznych i na Elec2.
+- Promotorka jeszcze nowych siatek nie potwierdziła.
+
+Propozycja wewnątrz bramki nie jest strojona: ma okno 2 paczek i zapominanie 0,95. Żeby pokazać wpływ samej bramki,
+w porównaniach podajemy też kilka stałych kroków z tymi samymi stałymi ustawieniami.
 
 ## Znane ograniczenia
 
@@ -1312,22 +1364,21 @@ kilka stałych kroków z tymi samymi stałymi ustawieniami.
 2. **Pierwszy krok.** Przy pierwszej aktualizacji nie ma jeszcze wcześniejszej propozycji. Trzeba ustalić
    wartości Q i U w tej sytuacji.
 3. **Brakujące ustalenia:** liczba losowań w U oraz wartość Q, gdy $L = 0$.
-4. **Siatka zapominania.** Ustalona jest tylko wartość 0,95. Trzy pozostałe trzeba wybrać przed strojeniem.
-5. **Stały krok do warunku 3.** Nie wiadomo, co zrobić, gdy żadne ustawienie nie mieści się w 100-125% ruchu wag
+4. **Stały krok do warunku 3.** Nie wiadomo, co zrobić, gdy żadne ustawienie nie mieści się w 100-125% ruchu wag
    bramki.
-6. **Czy wagi mają widzieć korektę.** Na ziarnach rozwojowych wersja, która ją ignoruje, miała minimalnie mniejszy
+5. **Czy wagi mają widzieć korektę.** Na ziarnach rozwojowych wersja, która ją ignoruje, miała minimalnie mniejszy
    średni błąd, ale tuż po zmianie relacji była gorsza. Tak wyszło i dla stałego kroku, i dla QP-Bayes. Wzór w części
    szybkiej nadal zakłada, że błędy widzą korektę. To decyzja do rozmowy z promotorką.
-7. **Koszt korekty.** Poza `class_share` korekta zwiększa błąd stałego kroku, także po wydłużeniu okna z 8 do 12 paczek.
-   Na okresie strojenia Elec2 jest odwrotnie: [korekta wyraźnie zmniejsza błąd](ELEC2.md#co-daje-korekta).
+6. **Koszt korekty.** Poza `class_share` korekta zwiększa błąd stałego kroku, także po wydłużeniu okna z 8 do 12 paczek.
+   Na okresie strojenia Elec2 jest odwrotnie: [korekta zmniejsza błąd](ELEC2.md#co-daje-korekta), mocno dla cech „levels”
+   i minimalnie dla „relative”.
    Zmiana okna czeka na potwierdzenie promotorki. Koncepcja pracy podaje jeszcze okno 8 paczek.
-8. **Punkt odniesienia dla stabilności.** Przyjęta jest [zasada dwóch ustawień](#wybór-ustawień-do-porównań). Czeka na
-   potwierdzenie promotorki.
-9. **Stabilność bez adaptacji.** Na okresie strojenia Elec2 sam MLP ma nie większy błąd niż stały krok i wcale nie porusza
-   wagami, więc spełnia warunki 1 i 2 bez bramki. Trzeba ustalić, jaki wniosek wolno wyciągnąć z danych rzeczywistych,
-   w których moment zmiany nie jest znany i nie da się sprawdzić warunku 3.
-10. **Cechy Elec2.** Listy cech nie potwierdziła jeszcze promotorka. Modele bazowe przegrywają z powtarzaniem poprzedniej
-    etykiety, prawdopodobnie dlatego, że poziom cen się obniżył.
+7. **Zasady wyboru ustawień.** [Dwa ustawienia rywali i jedno bramki](#wybór-ustawień-do-porównań) czekają na potwierdzenie
+   promotorki, tak samo jak nowe siatki i $\delta$.
+8. **Stabilność bez adaptacji.** W próbie poza tym repozytorium bramka nie spełniła warunku stabilności na żadnej z dwóch
+   wersji Elec2. Najspokojniejszy stały krok ma tam ruch wag tylko około 0,3. Trzeba ustalić, jaki wniosek wolno wyciągnąć z danych rzeczywistych, na których nie da się sprawdzić
+   warunku 3.
+9. **Cechy Elec2.** [Obu wersji cech](ELEC2.md#cechy-dwie-wersje) nie potwierdziła jeszcze promotorka.
 
 ## Źródła
 
