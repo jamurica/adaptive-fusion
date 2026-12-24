@@ -221,3 +221,19 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# --- Project-specific rules ---
+
+# Datasets and experiment outputs (repository root only)
+/data/
+/results/
+
+# Documents with personal data
+*.docx
+
+# Secrets
+.env.*
+*.key
+*.pem
+secrets.*
+kaggle.json
