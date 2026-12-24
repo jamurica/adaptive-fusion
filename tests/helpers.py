@@ -1,5 +1,7 @@
 """Test-only data, methods, corrections and a deliberately broken loop."""
 
+from dataclasses import replace
+
 import numpy as np
 
 from adaptive_fusion.correction import Correction
@@ -7,8 +9,13 @@ from adaptive_fusion.fusion import WeightingMethod, combine
 from adaptive_fusion.history import History
 from adaptive_fusion.prequential import RunResult
 from adaptive_fusion.stream import Stream, iter_batches
+from adaptive_fusion.synthetic import generate, old_probability
 
 BATCH_SIZE = 5
+
+# Tolerance of statistical checks. A correct value lands further away than this about once in
+# 16 000 checks, so with around 100 checks a false alarm is unlikely for any seed.
+MAX_STANDARD_ERRORS = 4
 
 
 def make_stream(n=38, n_models=3):
@@ -123,3 +130,22 @@ def broken_run(stream, method, correction, config):
         corrected.append(correction.apply(fused[-1]))
         used.append(weights)
     return RunResult(np.concatenate(fused), np.concatenate(corrected), np.array(used))
+
+
+def assert_labels_match_probabilities(y, p, groups=10):
+    """Check that labels agree with their probabilities in groups of rows sorted by p.
+
+    For fixed p the labels are independent, so the standard error of the mean label in a group is
+    sqrt(sum of p * (1 - p)) / size.
+    """
+    order = np.argsort(p)
+    for rows in np.array_split(order, groups):
+        error = abs(y[rows].mean() - p[rows].mean())
+        standard_error = np.sqrt(np.sum(p[rows] * (1 - p[rows]))) / len(rows)
+        assert error <= MAX_STANDARD_ERRORS * standard_error, "labels do not match p"
+
+
+def wrong_class_share(settings, seed):
+    """Class share data with a deliberate error: p_old is reported as the true probability."""
+    data = generate("class_share", settings, seed)
+    return replace(data, p=old_probability(data.X))
