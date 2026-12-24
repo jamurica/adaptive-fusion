@@ -4,6 +4,8 @@ import numpy as np
 
 from adaptive_fusion.stream import check_probabilities
 
+LOG_LOSS_CLIP = 0.001
+
 
 def _check_vectors(first: np.ndarray, second: np.ndarray, names: str) -> None:
     """Raise ValueError unless both arrays are non-empty vectors of equal length."""
@@ -14,19 +16,36 @@ def _check_vectors(first: np.ndarray, second: np.ndarray, names: str) -> None:
         )
 
 
-def brier_score(p: np.ndarray, y: np.ndarray) -> float:
-    """Return the mean of (p - y)^2. The range is 0 to 1 and lower is better.
-
-    The original formula of Brier (1950) sums over both classes, so for two classes it is exactly
-    twice this value and ranges from 0 to 2.
-    """
+def _checked_prediction(p, y) -> tuple[np.ndarray, np.ndarray]:
+    """Return p and y as arrays, or raise ValueError if they are not probabilities and labels."""
     p = np.asarray(p, dtype=float)
     y = np.asarray(y)
     _check_vectors(p, y, "p and y")
     check_probabilities(p, "p")
     if not np.all(np.isin(y, [0, 1])):
         raise ValueError("y must contain only labels 0 and 1")
+    return p, y
+
+
+def brier_score(p: np.ndarray, y: np.ndarray) -> float:
+    """Return the mean of (p - y)^2. The range is 0 to 1 and lower is better.
+
+    The original formula of Brier (1950) sums over both classes, so for two classes it is exactly
+    twice this value and ranges from 0 to 2.
+    """
+    p, y = _checked_prediction(p, y)
     return float(np.mean((p - y) ** 2))
+
+
+def log_loss(p: np.ndarray, y: np.ndarray) -> float:
+    """Return the mean of -ln(p) for class 1 and -ln(1 - p) for class 0. Lower is better.
+
+    p is clipped to [0.001, 0.999] first. Without it one wrong prediction equal to 0 or 1 would
+    make the whole mean infinite. The largest loss of a single row is therefore -ln(0.001) = 6.91.
+    """
+    p, y = _checked_prediction(p, y)
+    p = np.clip(p, LOG_LOSS_CLIP, 1 - LOG_LOSS_CLIP)
+    return float(-np.mean(np.where(y == 1, np.log(p), np.log(1 - p))))
 
 
 def excess_error(p_hat: np.ndarray, p: np.ndarray) -> float:

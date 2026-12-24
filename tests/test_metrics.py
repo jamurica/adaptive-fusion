@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from adaptive_fusion.metrics import brier_score, excess_error, weight_variation
+from adaptive_fusion.metrics import brier_score, excess_error, log_loss, weight_variation
 
 
 def test_brier_score_matches_hand_calculation():
@@ -24,9 +24,21 @@ def test_brier_score_range():
         ([0.5, 0.5], [1, 3], "only labels 0 and 1"),
     ],
 )
-def test_brier_score_rejects_invalid_input(p, y, message):
+@pytest.mark.parametrize("metric", [brier_score, log_loss])
+def test_invalid_predictions_and_labels_are_rejected(metric, p, y, message):
     with pytest.raises(ValueError, match=message):
-        brier_score(p, y)
+        metric(p, y)
+
+
+def test_log_loss_matches_hand_calculation():
+    # -ln(0.8) = 0.2231 and -ln(1 - 0.4) = 0.5108, so the mean is 0.3670
+    assert log_loss([0.8, 0.4], [1, 0]) == pytest.approx(0.3670, abs=5e-5)
+
+
+def test_log_loss_of_a_certain_and_wrong_prediction_is_limited():
+    # The prediction is clipped to 0.001 or 0.999 and -ln(0.001) = 6.9078
+    assert log_loss([0.0], [1]) == pytest.approx(6.9078, abs=5e-5)
+    assert log_loss([1.0], [0]) == pytest.approx(6.9078, abs=5e-5)
 
 
 def test_excess_error_matches_hand_calculation():
