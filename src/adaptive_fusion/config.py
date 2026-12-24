@@ -9,7 +9,14 @@ SYNTHETIC_SECTION = "synthetic"
 SPLIT_SECTION = "split"
 SEEDS_SECTION = "seeds"
 BASE_MODELS_SECTION = "base_models"
-SECTIONS = (SYNTHETIC_SECTION, SPLIT_SECTION, SEEDS_SECTION, BASE_MODELS_SECTION)
+FUSION_SECTION = "fusion"
+SECTIONS = (
+    SYNTHETIC_SECTION,
+    SPLIT_SECTION,
+    SEEDS_SECTION,
+    BASE_MODELS_SECTION,
+    FUSION_SECTION,
+)
 
 SHARE_TOLERANCE = 1e-9
 
@@ -189,6 +196,37 @@ class ModelGrids:
                     checks[name](f"{model}.{name}", value)
 
 
+@dataclass(frozen=True)
+class FusionSettings:
+    """Settings of the fusion methods and of their comparison."""
+
+    correction_window: int  # revealed batches on which the correction is fitted
+    first_scored_batch: int  # numbered as in the full data, both ends belong to the range
+    last_scored_batch: int
+    batches_after_change: int  # length of the period in which the reaction is measured
+    constant_step_windows: list[int]  # all combinations of windows and steps are compared
+    constant_step_sizes: list[float]
+
+    def __post_init__(self):
+        _check_count("correction_window", self.correction_window)
+        _check_integer("first_scored_batch", self.first_scored_batch, 0)
+        _check_integer("last_scored_batch", self.last_scored_batch, self.first_scored_batch)
+        _check_count("batches_after_change", self.batches_after_change)
+        for name, check in (
+            ("constant_step_windows", _check_count),
+            ("constant_step_sizes", _check_positive),
+        ):
+            values = getattr(self, name)
+            if not isinstance(values, list) or not values:
+                raise ValueError(f"{name} must be a non-empty list, got {values!r}")
+            for value in values:
+                check(name, value)
+        if max(self.constant_step_sizes) > 1:
+            raise ValueError(
+                f"constant_step_sizes must lie in (0, 1], got {self.constant_step_sizes}"
+            )
+
+
 def _read_toml(path: str | Path) -> dict:
     with open(path, "rb") as file:
         return tomllib.load(file)
@@ -247,3 +285,8 @@ def load_seed_sets(path: str | Path) -> SeedSets:
 def load_model_grids(path: str | Path) -> ModelGrids:
     """Read the [base_models] section with one subsection per model."""
     return _load_section(path, BASE_MODELS_SECTION, ModelGrids)
+
+
+def load_fusion_settings(path: str | Path) -> FusionSettings:
+    """Read the [fusion] section."""
+    return _load_section(path, FUSION_SECTION, FusionSettings)

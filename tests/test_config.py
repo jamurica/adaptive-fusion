@@ -4,11 +4,13 @@ import pytest
 
 from adaptive_fusion.config import (
     Config,
+    FusionSettings,
     ModelGrids,
     SeedSets,
     SplitSettings,
     SyntheticSettings,
     load_config,
+    load_fusion_settings,
     load_model_grids,
     load_seed_sets,
     load_split_settings,
@@ -41,6 +43,16 @@ GRIDS = {
     },
     "xgboost": {"learning_rate": [0.05], "max_depth": [2, 4], "n_estimators": [100, 300]},
     "mlp": {"neurons": [8, 32], "alpha": [0.01, 1], "max_iter": [1000]},
+}
+
+
+FUSION = {
+    "correction_window": 8,
+    "first_scored_batch": 120,
+    "last_scored_batch": 199,
+    "batches_after_change": 20,
+    "constant_step_windows": [2, 4, 8],
+    "constant_step_sizes": [0.05, 0.1, 0.2, 0.5],
 }
 
 
@@ -204,3 +216,25 @@ def test_wrong_seed_sets_are_rejected(values, message):
 def test_wrong_grids_are_rejected(model, grid, message):
     with pytest.raises(ValueError, match=message):
         ModelGrids(**{**GRIDS, model: grid})
+
+
+def test_default_fusion_settings_are_loaded():
+    assert load_fusion_settings(DEFAULT_CONFIG) == FusionSettings(**FUSION)
+
+
+@pytest.mark.parametrize(
+    ("values", "message"),
+    [
+        ({"correction_window": 0}, "correction_window must be at least 1"),
+        ({"last_scored_batch": 119}, "last_scored_batch must be at least 120"),
+        ({"batches_after_change": 0}, "batches_after_change must be at least 1"),
+        ({"constant_step_windows": []}, "constant_step_windows must be a non-empty list"),
+        ({"constant_step_windows": [2, 0]}, "constant_step_windows must be at least 1"),
+        ({"constant_step_sizes": 0.5}, "constant_step_sizes must be a non-empty list"),
+        ({"constant_step_sizes": [0.0]}, "constant_step_sizes must be positive"),
+        ({"constant_step_sizes": [0.5, 1.5]}, r"constant_step_sizes must lie in \(0, 1\]"),
+    ],
+)
+def test_wrong_fusion_settings_are_rejected(values, message):
+    with pytest.raises(ValueError, match=message):
+        FusionSettings(**{**FUSION, **values})
