@@ -14,7 +14,7 @@ Podane terminy są propozycjami. Ostateczny termin złożenia pracy to koniec cz
 | 3 | Szkielet kodu i dane syntetyczne | 14.02.2027 | zakończony |
 | 4 | Modele bazowe i prosta fuzja | 28.02.2027 | zakończony na danych syntetycznych: modele bazowe, podział w czasie, korekta kalibracji, stały krok i proste punkty odniesienia; [wyniki na ziarnach rozwojowych](METHOD.md#sprawdzenie-czy-zmienianie-wag-się-opłaca) |
 | 5 | Rozdział teoretyczny, pierwsza wersja | 7.03.2027 | nierozpoczęty |
-| 6 | Metody porównawcze z literatury i zbiór Elec2 | 21.03.2027 | w toku: stacking, ważenie według straty, DMA, QP-Bayes i BOA gotowe i [sprawdzone na ziarnach rozwojowych](METHOD.md#sprawdzenie-stały-krok-na-tle-metod-porównawczych); Elec2 wczytany i [sprawdzony na okresie strojenia](ELEC2.md), lista cech i zasada wyboru ustawień czekają na potwierdzenie promotorki, okres testowy nieużyty |
+| 6 | Metody porównawcze z literatury i zbiór Elec2 | 21.03.2027 | w toku: stacking, ważenie według straty, DMA, QP-Bayes i BOA gotowe i [sprawdzone na ziarnach rozwojowych](METHOD.md#sprawdzenie-stały-krok-na-tle-metod-porównawczych); Elec2 wczytany i [sprawdzony na okresie strojenia](ELEC2.md) z dwiema wersjami cech; siatki wszystkich metod poszerzone do 24 ustawień; cechy, siatki, $\delta$ i zasady wyboru ustawień czekają na potwierdzenie promotorki, okres testowy nieużyty |
 | 7 | Mechanizm autorski: sygnały, bramka, ablacje na danych syntetycznych | 4.04.2027 | nierozpoczęty, czeka na rozmowę z promotorką |
 | 8 | Rozdział o metodzie | 11.04.2027 | nierozpoczęty |
 | 9 | Pozostałe dane rzeczywiste: NBA; Bank Marketing i BAF opcjonalnie* | 18.04.2027 | nierozpoczęty |
@@ -23,7 +23,8 @@ Podane terminy są propozycjami. Ostateczny termin złożenia pracy to koniec cz
 | 12 | Poprawki i formalności | 13.06.2027 | nierozpoczęty |
 | 13 | Złożenie pracy | 20.06.2027 | nierozpoczęty |
 
-\* Opcjonalność zbiorów Bank Marketing i BAF nie została jeszcze uzgodniona z promotorką.
+\* Zbiorów jest pięć: główne to dane syntetyczne, Elec2 i NBA, a opcjonalne to Bank Marketing i BAF. Z sześciu wariantów BAF
+rozważane są dwa: Base i V. Podziału na główne i opcjonalne nie potwierdziła jeszcze promotorka.
 
 Metody z literatury i Elec2 są przed sygnałami i bramką, ponieważ definicje D, Q, U i reguła bramki wymagają
 najpierw rozmowy z promotorką.

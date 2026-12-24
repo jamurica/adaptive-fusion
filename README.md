@@ -26,12 +26,24 @@ porównawczych i pierwszy zbiór rzeczywisty, Elec2. Autorskiego algorytmu z bra
 | Porównanie stałego kroku z tymi metodami | [na 10 ziarnach rozwojowych](docs/METHOD.md#sprawdzenie-stały-krok-na-tle-metod-porównawczych): DMA i QP-Bayes mają wyraźnie mniejszy średni błąd, o 4-5%; BOA i ważenie według straty nie różnią się wyraźnie; stacking jest gorszy |
 | Algorytm adaptacyjny z bramką | tylko [opis](docs/METHOD.md), wersja robocza |
 | Strojenie metod fuzji | wykonane dla stałego kroku i metod porównawczych na danych syntetycznych i na okresie strojenia Elec2; dla bramki tylko [zasady](docs/METHOD.md#zasady-strojenia) |
-| Zbiór Elec2: pobieranie, kontrola danych, cechy bez wycieku, podział | zaimplementowane i przetestowane, [opis](docs/ELEC2.md) |
-| Metody na Elec2 | [tylko na okresie strojenia](docs/ELEC2.md#wyniki-na-okresie-strojenia): modele bazowe przegrywają z powtarzaniem poprzedniej etykiety; zmienianie wag jest lepsze od równych wag, ale nie widać przewagi nad jednym dobrym modelem; okres testowy nieużyty |
+| Zbiór Elec2: pobieranie, kontrola danych, dwie wersje cech bez wycieku, podział | zaimplementowane i przetestowane, [opis](docs/ELEC2.md) |
+| Metody na Elec2 | [tylko na okresie strojenia](docs/ELEC2.md#wyniki-na-okresie-strojenia): z cechami „relative” modele bazowe mają mniejszy błąd niż prognoza z poprzedniej etykiety, a zmienianie wag nie było potrzebne; z cechami „levels” modele z nią przegrywają, a zmienianie wag było potrzebne; okres testowy nieużyty |
 | Pozostałe dane rzeczywiste | brak |
 | Wyniki końcowych eksperymentów | brak |
 
 Kolejne etapy opisuje [roadmapa](docs/ROADMAP.md).
+
+## Zbiory danych
+
+| Zbiór | Rola | Stan |
+|---|---|---|
+| dane syntetyczne | główny | gotowy; metody sprawdzone na ziarnach rozwojowych |
+| Elec2 | główny | gotowy; metody sprawdzone na okresie strojenia |
+| NBA | główny | nierozpoczęty |
+| Bank Marketing | opcjonalny | nierozpoczęty |
+| BAF, z sześciu wariantów rozważane dwa: Base i V | opcjonalny | nierozpoczęty |
+
+Podziału na zbiory główne i opcjonalne nie potwierdziła jeszcze promotorka.
 
 ## Wymagania
 
@@ -117,15 +129,15 @@ i pięć tabel CSV:
 .venv\Scripts\python -m adaptive_fusion.fusion_check
 ```
 
-Polecenie wybiera ustawienie stałego kroku z 12 możliwych i porównuje go z punktami odniesienia w ośmiu scenariuszach
-na dziesięciu ziarnach rozwojowych. Na komputerze z 12 wątkami trwa około 3 minuty. W `results/fusion/` zapisuje osiem
+Polecenie wybiera ustawienie stałego kroku z 24 możliwych i porównuje go z punktami odniesienia w ośmiu scenariuszach
+na dziesięciu ziarnach rozwojowych. Na komputerze z 12 wątkami trwa około 6 minut. W `results/fusion/` zapisuje osiem
 wykresów (błąd i wagi w kolejnych paczkach) i pięć tabel CSV:
 
 | Plik | Zawartość |
 |---|---|
 | `methods.csv` | błąd w paczkach 120-199, błąd w 20 paczkach po zmianie i ruch wag dla każdej metody i scenariusza |
 | `comparisons.csv` | stały krok na tle innych metod i liczba ziaren, w których jest lepszy |
-| `grid.csv` | błąd wszystkich 12 ustawień, z korektą, bez niej i z wagami, które jej nie widzą |
+| `grid.csv` | błąd wszystkich 24 ustawień, z korektą, bez niej i z wagami, które jej nie widzą |
 | `choices.csv` | trzy sposoby wyboru ustawienia |
 | `correction_parameters.csv` | zakres parametrów korekty |
 
@@ -140,16 +152,16 @@ Ustawienia są w sekcji `[fusion]` pliku `config/default.toml`, a wyniki omawia
 .venv\Scripts\python -m adaptive_fusion.comparison_check
 ```
 
-Polecenie wybiera najlepsze z 12 ustawień każdej metody i porównuje je ze stałym krokiem w ośmiu scenariuszach na
+Polecenie wybiera najlepsze z 24 ustawień każdej metody i porównuje je ze stałym krokiem w ośmiu scenariuszach na
 dziesięciu ziarnach rozwojowych. Modele bazowe są uczone raz na ziarno. Na komputerze z 12 wątkami trwa około
-4-6 minut. W `results/comparison/` zapisuje cztery tabele CSV i dwa wykresy:
+11 minut. W `results/comparison/` zapisuje cztery tabele CSV i dwa wykresy:
 
 | Plik | Zawartość |
 |---|---|
 | `comparison.csv` | tabela główna: średni błąd, błąd w każdym scenariuszu, błąd tuż po zmianie i ruch wag |
 | `settings.csv` | wybrane ustawienia i informacja, które leżą na brzegu siatki |
 | `differences.csv` | różnice błędu liczone w parach, ziarno po ziarnie: względem stałego kroku i między wersjami QP-Bayes |
-| `grids.csv` | wyniki wszystkich sprawdzonych ustawień |
+| `grids.csv` | wyniki wszystkich sprawdzonych ustawień i liczba dopasowań stackingu, które się nie zbiegły |
 | `error_and_movement.png` | średni błąd a ruch wag, jeden punkt na metodę |
 | `weights_concept_sudden.png` | wagi w czasie przy nagłej zmianie relacji: stały krok, DMA, QP-Bayes i BOA |
 
@@ -164,8 +176,12 @@ Siatki są w sekcji `[comparison]` pliku `config/default.toml`, a metody i wynik
 ```
 
 Pierwsze polecenie raz pobiera dane z OpenML do `data/elec2.csv` i sprawdza, czy plik jest poprawny. Drugie wybiera
-ustawienia modeli bazowych i metod fuzji i porównuje je na okresie strojenia. Potrzebuje tabel z `comparison_check`. Na
-komputerze z 12 wątkami trwa około minuty. W `results/elec2/` zapisuje cztery wykresy i osiem tabel CSV:
+ustawienia modeli bazowych i metod fuzji i porównuje je na okresie strojenia, osobno dla cech „relative” i „levels”.
+Potrzebuje tabel z `comparison_check`. Na komputerze z 12 wątkami trwa około 3 minut.
+
+W `results/elec2/` zapisuje to, co wspólne: `synthetic_settings.csv` (ustawienia z danych syntetycznych) i `up_share.png`
+(udział UP w kolejnych paczkach). W `results/elec2/relative/` i `results/elec2/levels/` zapisuje po trzy wykresy (błędy,
+wagi, parametry korekty) i osiem tabel CSV:
 
 | Plik | Zawartość |
 |---|---|
@@ -173,7 +189,7 @@ komputerze z 12 wątkami trwa około minuty. W `results/elec2/` zapisuje cztery 
 | `all_settings.csv` | wyniki wszystkich ustawień każdej metody |
 | `base_models.csv` | modele bazowe bez korekty na tle punktów odniesienia |
 | `base_model_settings.csv` | wyniki wszystkich ustawień modeli bazowych na walidacji |
-| `synthetic_settings.csv` | najdokładniejsze i najspokojniejsze ustawienia z danych syntetycznych |
+| `change_needed.csv` | czy zmienianie wag było potrzebne, i margines $\delta$ |
 | `correction.csv` | równe wagi i stały krok z korektą i bez niej |
 | `correction_parameters.csv` | parametry korekty użyte w każdej paczce |
 | `autocorrelations.csv` | autokorelacja prognoz modeli |
