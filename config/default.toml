@@ -17,8 +17,8 @@ label_delay = 0
 # Length of the data in batches.
 n_batches = 200
 
-# First changed batch, counted from 0. Base models will learn on the first 40 percent of batches and
-# the test covers the last 40 percent, so the test has 30 batches before the change and 50 after it.
+# First changed batch, counted from 0. With the shares from [split] the test period has 30 batches
+# before the change and 50 after it.
 change_batch = 150
 
 # Length of the transition in the gradual scenario, in batches.
@@ -33,3 +33,49 @@ concept_strength = 0.5
 
 # Share of class 1 after the change in the class share scenario. Before the change it is 0.5.
 class_share_after = 0.2
+
+# Periods in time order, as shares of all batches. They must add up to 1.
+[split]
+
+# Base models learn here and are frozen afterwards.
+training_share = 0.4
+
+# Fusion methods are tuned here.
+tuning_share = 0.2
+
+# Used once, at the very end, when the data are real.
+test_share = 0.4
+
+# Last part of the training period, used only to choose the settings of the base models.
+validation_share = 0.25
+
+# Seeds of the artificial data. Both ends belong to the set and the two sets must not overlap.
+[seeds]
+
+# For everything that is looked at while the method is being built.
+development_first = 1000
+development_last = 1009
+
+# Reserved for the final experiments. Do not generate or look at these data earlier.
+test_first = 5000
+test_last = 5099
+
+# Values to try for the base models. All combinations of the values of one model are compared.
+# These are starting values, not values from literature.
+[base_models.logistic_regression]
+C = [0.01, 0.1, 1, 10] # a smaller value means stronger regularisation
+
+[base_models.random_forest]
+n_estimators = [300]
+min_samples_leaf = [5, 20]
+max_features = ["sqrt", "all"] # features considered at each split
+
+[base_models.xgboost]
+learning_rate = [0.05]
+max_depth = [2, 4]
+n_estimators = [100, 300]
+
+[base_models.mlp]
+neurons = [8, 32] # size of the only hidden layer
+alpha = [0.01, 1] # a larger value means stronger regularisation
+max_iter = [1000] # upper limit, learning usually stops earlier

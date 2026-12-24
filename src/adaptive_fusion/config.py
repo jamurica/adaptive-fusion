@@ -6,6 +6,12 @@ from dataclasses import dataclass, fields
 from pathlib import Path
 
 SYNTHETIC_SECTION = "synthetic"
+SPLIT_SECTION = "split"
+SEEDS_SECTION = "seeds"
+BASE_MODELS_SECTION = "base_models"
+SECTIONS = (SYNTHETIC_SECTION, SPLIT_SECTION, SEEDS_SECTION, BASE_MODELS_SECTION)
+
+SHARE_TOLERANCE = 1e-9
 
 
 def _check_integer(name: str, value, minimum: int) -> None:
@@ -74,6 +80,113 @@ class SyntheticSettings:
             )
 
 
+@dataclass(frozen=True)
+class SplitSettings:
+    """Shares of the periods, counted in batches and in time order."""
+
+    training_share: float
+    tuning_share: float
+    test_share: float
+    validation_share: float  # last part of the training period, used to choose model settings
+
+    def __post_init__(self):
+        for field in fields(self):
+            value = getattr(self, field.name)
+            _check_number(field.name, value)
+            if value <= 0:
+                raise ValueError(f"{field.name} must be positive, got {value}")
+        total = self.training_share + self.tuning_share + self.test_share
+        if abs(total - 1) > SHARE_TOLERANCE:
+            raise ValueError(
+                f"training_share, tuning_share and test_share must add up to 1, got {total}"
+            )
+        if self.validation_share >= 1:
+            raise ValueError(f"validation_share must be below 1, got {self.validation_share}")
+
+
+@dataclass(frozen=True)
+class SeedSets:
+    """Seeds of the artificial data. Both ends of each set belong to it."""
+
+    development_first: int
+    development_last: int
+    test_first: int  # test seeds are reserved for the final experiments
+    test_last: int
+
+    def __post_init__(self):
+        for field in fields(self):
+            _check_integer(field.name, getattr(self, field.name), 0)
+        for name in ("development", "test"):
+            first, last = getattr(self, f"{name}_first"), getattr(self, f"{name}_last")
+            if last < first:
+                raise ValueError(f"{name}_last must be at least {name}_first = {first}, got {last}")
+        if self.development_first <= self.test_last and self.test_first <= self.development_last:
+            raise ValueError(
+                f"development seeds {self.development_first}-{self.development_last} overlap "
+                f"with test seeds {self.test_first}-{self.test_last}"
+            )
+
+    @property
+    def development(self) -> range:
+        """Seeds for everything that is looked at while the method is being built."""
+        return range(self.development_first, self.development_last + 1)
+
+
+def _check_count(name: str, value) -> None:
+    _check_integer(name, value, 1)
+
+
+def _check_positive(name: str, value) -> None:
+    _check_number(name, value)
+    if value <= 0:
+        raise ValueError(f"{name} must be positive, got {value}")
+
+
+def _check_max_features(name: str, value) -> None:
+    if value not in ("sqrt", "all"):
+        raise ValueError(f'{name} must be "sqrt" or "all", got {value!r}')
+
+
+# Settings of every base model, each with a function that checks a single value.
+MODEL_PARAMETERS = {
+    "logistic_regression": {"C": _check_positive},
+    "random_forest": {
+        "n_estimators": _check_count,
+        "min_samples_leaf": _check_count,
+        "max_features": _check_max_features,
+    },
+    "xgboost": {
+        "learning_rate": _check_positive,
+        "max_depth": _check_count,
+        "n_estimators": _check_count,
+    },
+    "mlp": {"neurons": _check_count, "alpha": _check_positive, "max_iter": _check_count},
+}
+
+
+@dataclass(frozen=True)
+class ModelGrids:
+    """Values to try for every setting of every base model. All combinations are compared."""
+
+    logistic_regression: dict[str, list]
+    random_forest: dict[str, list]
+    xgboost: dict[str, list]
+    mlp: dict[str, list]
+
+    def __post_init__(self):
+        for model, checks in MODEL_PARAMETERS.items():
+            grid = getattr(self, model)
+            where = f"[{BASE_MODELS_SECTION}.{model}]"
+            if not isinstance(grid, dict):
+                raise ValueError(f"{where} must be a section, got {grid!r}")
+            _check_names(grid, set(checks), where)
+            for name, values in grid.items():
+                if not isinstance(values, list) or not values:
+                    raise ValueError(f"{model}.{name} must be a non-empty list, got {values!r}")
+                for value in values:
+                    checks[name](f"{model}.{name}", value)
+
+
 def _read_toml(path: str | Path) -> dict:
     with open(path, "rb") as file:
         return tomllib.load(file)
@@ -85,10 +198,27 @@ def _check_unknown(values: dict, allowed: set[str], where: str) -> None:
         raise ValueError(f"unknown {where} fields: {', '.join(unknown)}")
 
 
+def _check_names(values: dict, expected: set[str], where: str) -> None:
+    """Raise ValueError unless exactly the expected fields are present."""
+    _check_unknown(values, expected, where)
+    missing = sorted(expected - set(values))
+    if missing:
+        raise ValueError(f"missing {where} fields: {', '.join(missing)}")
+
+
+def _load_section(path: str | Path, section: str, settings_class, **known):
+    """Read one section of the file. Fields given in known must not appear in the section."""
+    values = _read_toml(path).get(section)
+    if not isinstance(values, dict):
+        raise ValueError(f"config section [{section}] is missing")
+    expected = {field.name for field in fields(settings_class)} - set(known)
+    _check_names(values, expected, f"[{section}]")
+    return settings_class(**known, **values)
+
+
 def load_config(path: str | Path) -> Config:
-    """Read a TOML file and return a validated Config. The [synthetic] section is left out."""
-    values = _read_toml(path)
-    values.pop(SYNTHETIC_SECTION, None)
+    """Read a TOML file and return a validated Config. The sections are left out."""
+    values = {name: value for name, value in _read_toml(path).items() if name not in SECTIONS}
 
     _check_unknown(values, {field.name for field in fields(Config)}, "config")
     if "seed" not in values:
@@ -99,13 +229,19 @@ def load_config(path: str | Path) -> Config:
 def load_synthetic_settings(path: str | Path) -> SyntheticSettings:
     """Read the [synthetic] section. The batch size comes from the main part of the same file."""
     batch_size = load_config(path).batch_size
-    values = _read_toml(path).get(SYNTHETIC_SECTION)
-    if not isinstance(values, dict):
-        raise ValueError(f"config section [{SYNTHETIC_SECTION}] is missing")
+    return _load_section(path, SYNTHETIC_SECTION, SyntheticSettings, batch_size=batch_size)
 
-    expected = {field.name for field in fields(SyntheticSettings)} - {"batch_size"}
-    _check_unknown(values, expected, f"[{SYNTHETIC_SECTION}]")
-    missing = sorted(expected - set(values))
-    if missing:
-        raise ValueError(f"missing [{SYNTHETIC_SECTION}] fields: {', '.join(missing)}")
-    return SyntheticSettings(batch_size=batch_size, **values)
+
+def load_split_settings(path: str | Path) -> SplitSettings:
+    """Read the [split] section."""
+    return _load_section(path, SPLIT_SECTION, SplitSettings)
+
+
+def load_seed_sets(path: str | Path) -> SeedSets:
+    """Read the [seeds] section."""
+    return _load_section(path, SEEDS_SECTION, SeedSets)
+
+
+def load_model_grids(path: str | Path) -> ModelGrids:
+    """Read the [base_models] section with one subsection per model."""
+    return _load_section(path, BASE_MODELS_SECTION, ModelGrids)

@@ -4,8 +4,14 @@ import pytest
 
 from adaptive_fusion.config import (
     Config,
+    ModelGrids,
+    SeedSets,
+    SplitSettings,
     SyntheticSettings,
     load_config,
+    load_model_grids,
+    load_seed_sets,
+    load_split_settings,
     load_synthetic_settings,
 )
 
@@ -17,6 +23,23 @@ SYNTHETIC = {
     "data_shift": 1.5,
     "concept_strength": 0.5,
     "class_share_after": 0.2,
+}
+SPLIT = {"training_share": 0.4, "tuning_share": 0.2, "test_share": 0.4, "validation_share": 0.25}
+SEEDS = {
+    "development_first": 1000,
+    "development_last": 1009,
+    "test_first": 5000,
+    "test_last": 5099,
+}
+GRIDS = {
+    "logistic_regression": {"C": [0.01, 0.1, 1, 10]},
+    "random_forest": {
+        "n_estimators": [300],
+        "min_samples_leaf": [5, 20],
+        "max_features": ["sqrt", "all"],
+    },
+    "xgboost": {"learning_rate": [0.05], "max_depth": [2, 4], "n_estimators": [100, 300]},
+    "mlp": {"neurons": [8, 32], "alpha": [0.01, 1], "max_iter": [1000]},
 }
 
 
@@ -117,3 +140,61 @@ def test_invalid_synthetic_sections_are_rejected(tmp_path, text, message):
     path.write_text(text)
     with pytest.raises(ValueError, match=message):
         load_synthetic_settings(path)
+
+
+def test_default_split_seeds_and_grids_are_loaded():
+    assert load_split_settings(DEFAULT_CONFIG) == SplitSettings(**SPLIT)
+    assert load_seed_sets(DEFAULT_CONFIG) == SeedSets(**SEEDS)
+    assert load_seed_sets(DEFAULT_CONFIG).development == range(1000, 1010)
+    assert load_model_grids(DEFAULT_CONFIG) == ModelGrids(**GRIDS)
+
+
+@pytest.mark.parametrize(
+    ("values", "message"),
+    [
+        ({"training_share": 0.0, "test_share": 0.8}, "training_share must be positive"),
+        ({"tuning_share": -0.2, "test_share": 0.8}, "tuning_share must be positive"),
+        ({"test_share": 0.5}, "must add up to 1"),
+        ({"test_share": "0.4"}, "test_share must be a finite number"),
+        ({"validation_share": 0}, "validation_share must be positive"),
+        ({"validation_share": 1.0}, "validation_share must be below 1"),
+    ],
+)
+def test_wrong_shares_are_rejected(values, message):
+    with pytest.raises(ValueError, match=message):
+        SplitSettings(**{**SPLIT, **values})
+
+
+@pytest.mark.parametrize(
+    ("values", "message"),
+    [
+        ({"development_last": 5000}, "development seeds 1000-5000 overlap with test seeds"),
+        ({"test_first": 1009}, "overlap"),
+        ({"test_first": 0, "test_last": 9999}, "overlap"),
+        ({"development_last": 999}, "development_last must be at least development_first = 1000"),
+        ({"test_first": -1}, "test_first must be at least 0"),
+        ({"test_last": 5099.0}, "test_last must be an integer"),
+    ],
+)
+def test_wrong_seed_sets_are_rejected(values, message):
+    with pytest.raises(ValueError, match=message):
+        SeedSets(**{**SEEDS, **values})
+
+
+@pytest.mark.parametrize(
+    ("model", "grid", "message"),
+    [
+        ("logistic_regression", {"C": []}, "logistic_regression.C must be a non-empty list"),
+        ("logistic_regression", {"C": 1}, "logistic_regression.C must be a non-empty list"),
+        ("logistic_regression", {"C": [1, 0]}, "logistic_regression.C must be positive"),
+        ("logistic_regression", {}, r"missing \[base_models.logistic_regression\] fields: C"),
+        ("logistic_regression", {"C": [1], "c": [1]}, "unknown .* fields: c"),
+        ("random_forest", {**GRIDS["random_forest"], "max_features": ["log2"]}, '"sqrt" or "all"'),
+        ("xgboost", {**GRIDS["xgboost"], "max_depth": [2.0]}, "max_depth must be an integer"),
+        ("mlp", {**GRIDS["mlp"], "neurons": [0]}, "mlp.neurons must be at least 1"),
+        ("mlp", 5, "must be a section"),
+    ],
+)
+def test_wrong_grids_are_rejected(model, grid, message):
+    with pytest.raises(ValueError, match=message):
+        ModelGrids(**{**GRIDS, model: grid})
