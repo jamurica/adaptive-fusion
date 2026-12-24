@@ -1,10 +1,12 @@
 # Opis metody
 
 **Status: wersja robocza z 24 grudnia 2026, niepotwierdzona przez promotorkę.**
-Żaden element opisany w tym dokumencie nie jest jeszcze zaimplementowany ani sprawdzony
-eksperymentalnie. Gotowa jest tylko rama, do której zostanie dołączony (patrz [README](../README.md)).
+Ten dokument jest aktualną specyfikacją projektu. Temat, zakres i pytania badawcze pochodzą z koncepcji
+pracy (dokument poza repozytorium).
 
-Podstawą jest zaktualizowana koncepcja pracy (dokument poza repozytorium).
+Gotowe są rama do oceny metod (patrz [README](../README.md)) i generator
+[danych syntetycznych](#dane-syntetyczne). Sam algorytm, czyli sygnały, propozycja, bramka i korekta, nie
+jest jeszcze zaimplementowany ani sprawdzony eksperymentalnie.
 
 ## Pomysł w skrócie
 
@@ -179,11 +181,130 @@ Koncepcja opisuje także zmiany hipotezy, protokołu oceny, scenariuszy i zbior�
 
 **Teza do sprawdzenia:** podobny błąd przy stabilniejszych wagach. To nie jest wynik.
 
+## Dane syntetyczne
+
+**Status: zaimplementowane i przetestowane.** Założenie o zachowaniu modeli bazowych (niżej) nie jest
+jeszcze sprawdzone.
+
+### Intuicja
+
+W danych rzeczywistych nie wiadomo dokładnie, co się zmieniło i kiedy. Dlatego najpierw używamy
+sztucznych danych, w których znamy rodzaj, siłę i moment zmiany oraz prawdziwe prawdopodobieństwo $p$
+klasy 1 dla każdego wiersza. Etykieta jest losowana z tym prawdopodobieństwem, więc nawet idealny model
+będzie się czasem mylił.
+
+Prawdziwe $p$ służy wyłącznie do oceny. Nie trafia do strumienia ani do historii, więc żadna metoda nie
+może go zobaczyć.
+
+### Wzory
+
+Każdy wiersz ma pięć niezależnych cech $x_1, \dots, x_5$ z rozkładu $N(0, 1)$. $\sigma$ to funkcja
+logistyczna, a $k$ to siła zmiany (`concept_strength`):
+
+$$p_{stare} = \sigma(x_1 + x_2 + x_3 x_4), \qquad
+p_{nowe} = \sigma(x_1 + x_2 + (1 - 2k)\, x_3 x_4), \qquad y \sim \text{Bernoulli}(p)$$
+
+Przy $k = 0$ nic się nie zmienia, przy $k = 0{,}5$ iloczyn $x_3 x_4$ znika całkowicie, a przy $k = 1$
+wraca z odwrotnym znakiem.
+
+Cecha $x_5$ nie wpływa na etykietę i nigdy nie jest przekazywana modelom bazowym. Modele dostaną cechy
+$x_1, \dots, x_4$.
+
+**Zmiana stopniowa.** Udział nowej relacji $m_i$ rośnie liniowo od 0 do 1. $i$ to numer wiersza,
+a $i_0$ to pierwszy wiersz po zmianie:
+
+$$p_i = (1 - m_i)\, p_{stare} + m_i\, p_{nowe}, \qquad
+m_i = \text{clip}\left(\frac{i - i_0}{\text{gradual\_batches} \cdot \text{batch\_size}},\ 0,\ 1\right)$$
+
+To to samo, co losowanie każdej etykiety ze starej albo nowej relacji, przy czym nowa jest wybierana
+z prawdopodobieństwem $m_i$.
+
+**Zmiana udziału klas.** Udział klasy 1 zmienia się z 0,5 na $\pi$ (`class_share_after`), a rozkład cech
+wewnątrz każdej klasy, czyli P(X|Y), zostaje taki sam. Najpierw losowana jest etykieta, a potem cechy:
+wiersz z $N(0, 1)$ jest przyjmowany z prawdopodobieństwem $p_{stare}(x)$ dla klasy 1
+i $1 - p_{stare}(x)$ dla klasy 0. Odrzucony wiersz jest losowany ponownie. Prawdziwe prawdopodobieństwo
+wynosi wtedy:
+
+$$p = \sigma\left(x_1 + x_2 + x_3 x_4 + \ln\frac{\pi}{1 - \pi}\right)$$
+
+Wzór wynika z twierdzenia Bayesa i z tego, że stary udział klasy 1 to dokładnie 0,5. Zmiana znaków
+$x_1$, $x_2$ i $x_3$ nie zmienia rozkładu cech, a zamienia $p_{stare}$ na $1 - p_{stare}$, więc obie
+klasy są równie częste. To samo dotyczy nowej relacji, dlatego zmiana samej relacji nie zmienia udziału
+klas.
+
+### Scenariusze
+
+Paczki są liczone od 0. Zmiana zaczyna się w pierwszym wierszu paczki `change_batch`.
+
+| Scenariusz | Co się zmienia | Co zostaje bez zmian | Skutek uboczny |
+|---|---|---|---|
+| `no_drift` | nic | wszystko | brak |
+| `unused_feature` | średnia $x_5$ | P(Y\|X), $x_1, \dots, x_4$, etykiety | brak |
+| `data_drift` | średnia $x_1$ | P(Y\|X), pozostałe cechy | rośnie udział klasy 1 |
+| `concept_sudden` | P(Y\|X), od razu | P(X), udział klasy 1 | brak |
+| `concept_gradual` | P(Y\|X), stopniowo | P(X), udział klasy 1 | brak |
+| `both` | średnia $x_1$ i P(Y\|X), jednocześnie | pozostałe cechy | rośnie udział klasy 1 |
+| `class_share` | udział klasy 1 | P(X\|Y) | zmieniają się też P(X) i P(Y\|X) |
+
+- W `data_drift` przy domyślnych ustawieniach udział klasy 1 rośnie do około 0,73. To konsekwencja: większe
+  $x_1$ oznacza większe $p$, choć zależność etykiety od cech jest ta sama.
+- W `class_share` średnia $x_1$ spada do około -0,2, bo wiersze klasy 1, których jest teraz mniej, mają
+  przeciętnie większe $x_1$.
+
+Dla tego samego ziarna wszystkie scenariusze mają identyczne wiersze przed zmianą. Różnice między
+scenariuszami wynikają więc ze zmiany, a nie z innego losowania. Cechy, etykiety i losowanie
+z odrzucaniem korzystają z osobnych strumieni liczb losowych.
+
+### Wartości startowe
+
+Wartości **nie pochodzą z literatury**.
+
+| Ustawienie | Wartość | Znaczenie |
+|---|---|---|
+| `n_batches` | 200 | liczba paczek |
+| `change_batch` | 150 | pierwsza paczka po zmianie |
+| `gradual_batches` | 20 | długość zmiany stopniowej w paczkach |
+| `data_shift` | 1,5 | przesunięcie średniej cechy |
+| `concept_strength` | 0,5 | siła zmiany relacji |
+| `class_share_after` | 0,2 | udział klasy 1 po zmianie |
+
+Modele bazowe będą się uczyć na pierwszych 40% paczek, czyli przed każdą zmianą, a test obejmie ostatnie
+40%. Zmiana w paczce 150 wypada więc wewnątrz testu: 30 paczek przed nią i 50 od niej do końca.
+
+### Założenie do sprawdzenia
+
+Regresja logistyczna korzystająca z samych cech nie może odtworzyć iloczynu $x_3 x_4$, a pozostałe modele
+mogą się go nauczyć. **Zakładamy**, że gdy iloczyn osłabnie, modele zamienią się miejscami pod względem
+błędu, więc wagi będą miały na co reagować. Nie jest to jeszcze potwierdzone. Sprawdzi to następny etap,
+na wytrenowanych modelach.
+
+### Nadwyżka błędu
+
+Oczekiwany Brier Score prognozy $\hat p$ dzieli się na dwie części:
+
+$$E[(\hat p - y)^2] = E[(\hat p - p)^2] + E[p(1 - p)]$$
+
+Druga część wynika z losowości etykiet i żaden model jej nie usunie. Pierwsza to **nadwyżka błędu**.
+Pokazuje, ile dałoby się jeszcze poprawić, ale można ją policzyć tylko wtedy, gdy znane jest $p$.
+
+### Gdzie to jest w kodzie
+
+| Element | Miejsce |
+|---|---|
+| ustawienia i ich sprawdzanie | `config/default.toml`, sekcja `[synthetic]`; `SyntheticSettings` w `config.py` |
+| $p_{stare}$, $p_{nowe}$ | `old_probability`, `new_probability` w `synthetic.py` |
+| $p$ po zmianie udziału klas | `class_share_probability` w `synthetic.py` |
+| $m_i$ | `transition` w `synthetic.py` |
+| scenariusze | `generate` w `synthetic.py` |
+| nadwyżka błędu | `excess_error` w `metrics.py` |
+| wykresy scenariuszy | `synthetic_figures.py` |
+| testy | `tests/test_synthetic.py`, `tests/test_synthetic_figures.py` |
+
 ## Plan oceny
 
-**Status: niezaimplementowane, z wyjątkiem Brier Score i miary zmienności wag.**
+**Status: niezaimplementowane, z wyjątkiem Brier Score, nadwyżki błędu i miary zmienności wag.**
 
-Miara główna: Brier Score. Miara dodatkowa: Log Loss.
+Miara główna: Brier Score. Miara dodatkowa: Log Loss. Na danych syntetycznych także nadwyżka błędu.
 
 **Metody porównawcze**
 

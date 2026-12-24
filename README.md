@@ -5,16 +5,17 @@ klasyfikatorów binarnych i dostosowuje ich wagi, gdy dane zmieniają się w cza
 
 ## Status
 
-**Gotowa jest rama do oceny metod, właściwego algorytmu jeszcze nie ma.**
+**Gotowe są rama do oceny metod i generator danych syntetycznych. Właściwego algorytmu jeszcze nie ma.**
 
 | Element | Stan |
 |---|---|
 | Pętla czasowa: najpierw predykcja, potem etykiety, na końcu zmiana wag | zaimplementowana i przetestowana |
 | Testy, że predykcja nie korzysta z etykiet z przyszłości | zaimplementowane |
 | Równe wagi, brak korekty kalibracji (punkty odniesienia) | zaimplementowane |
-| Brier Score i miara zmienności wag | zaimplementowane |
+| Brier Score, nadwyżka błędu i miara zmienności wag | zaimplementowane |
+| Dane syntetyczne: siedem scenariuszy ze znaną zmianą i prawdziwym prawdopodobieństwem | zaimplementowane i przetestowane |
 | Algorytm adaptacyjny z bramką i korekta kalibracji | tylko [opis](docs/METHOD.md), wersja robocza |
-| Dane, modele bazowe, metody porównawcze | brak |
+| Dane rzeczywiste, modele bazowe, metody porównawcze | brak |
 | Wyniki eksperymentów | brak |
 
 Kolejne etapy opisuje [roadmapa](docs/ROADMAP.md).
@@ -65,6 +66,19 @@ Sprawdzenie błędów i formatowania kodu:
 .venv\Scripts\python -m ruff format --check .
 ```
 
+## Wykresy danych syntetycznych
+
+Uruchom w głównym katalogu projektu:
+
+```powershell
+.venv\Scripts\python -m adaptive_fusion.synthetic_figures
+```
+
+Polecenie zapisuje siedem plików PNG w `results/figures/`, po jednym na scenariusz. Każdy wykres pokazuje
+średnie cech x1 i x5, udział klasy 1 oraz zmianę relacji między cechami a etykietą. Ustawienia są w sekcji
+`[synthetic]` pliku `config/default.toml`, a scenariusze opisuje
+[opis metody](docs/METHOD.md#dane-syntetyczne).
+
 ## Przykład użycia
 
 Dwa modele, dwie obserwacje i równe wagi. Zapisz kod w pliku, np. `przyklad.py`, w głównym katalogu
@@ -99,10 +113,12 @@ print(round(brier_score(result.corrected, stream.y), 4))  # 0.16
 | `src/adaptive_fusion/fusion.py` | łączenie modeli, interfejs metody ważenia, równe wagi |
 | `src/adaptive_fusion/correction.py` | interfejs korekty kalibracji, brak korekty |
 | `src/adaptive_fusion/prequential.py` | pętla czasowa |
-| `src/adaptive_fusion/metrics.py` | Brier Score i zmienność wag |
+| `src/adaptive_fusion/metrics.py` | Brier Score, nadwyżka błędu i zmienność wag |
+| `src/adaptive_fusion/synthetic.py` | generator danych syntetycznych |
+| `src/adaptive_fusion/synthetic_figures.py` | wykresy scenariuszy syntetycznych |
 | `config/default.toml` | domyślne ustawienia eksperymentu |
 | `tests/` | testy |
-| `docs/METHOD.md` | opis metody, wersja robocza |
+| `docs/METHOD.md` | opis metody i danych syntetycznych, wersja robocza |
 | `docs/ROADMAP.md` | etapy projektu |
 | `pyproject.toml` | wersja Pythona, zależności i ustawienia narzędzi |
 
