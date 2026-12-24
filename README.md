@@ -5,8 +5,8 @@ klasyfikatorów binarnych i dostosowuje ich wagi, gdy dane zmieniają się w cza
 
 ## Status
 
-**Gotowe są rama do oceny metod, dane syntetyczne, modele bazowe, korekta kalibracji, stały krok i pięć metod
-porównawczych. Autorskiego algorytmu z bramką jeszcze nie ma.**
+**Gotowe są rama do oceny metod, dane syntetyczne, modele bazowe, korekta kalibracji, stały krok, pięć metod
+porównawczych i pierwszy zbiór rzeczywisty, Elec2. Autorskiego algorytmu z bramką jeszcze nie ma.**
 
 | Element | Stan |
 |---|---|
@@ -19,14 +19,16 @@ porównawczych. Autorskiego algorytmu z bramką jeszcze nie ma.**
 | Brier Score, Log Loss, nadwyżka błędu i miara zmienności wag | zaimplementowane |
 | Dane syntetyczne: osiem scenariuszy ze znaną zmianą i prawdziwym prawdopodobieństwem | zaimplementowane i przetestowane |
 | Podział w czasie na uczenie, strojenie i test | zaimplementowany i przetestowany |
-| Modele bazowe: regresja logistyczna, Random Forest, XGBoost, MLP | zaimplementowane i przetestowane, uczone dotąd tylko na danych syntetycznych |
+| Modele bazowe: regresja logistyczna, Random Forest, XGBoost, MLP | zaimplementowane i przetestowane, uczone na danych syntetycznych i na Elec2 |
 | Sprawdzenie, czy po zmianie relacji najlepszy jest inny model | [potwierdzone](docs/METHOD.md#sprawdzenie-czy-wagi-mają-na-co-reagować) na 10 ziarnach rozwojowych |
 | Sprawdzenie, czy mieszanka modeli bywa lepsza od najlepszego modelu | [potwierdzone](docs/METHOD.md#sprawdzenie-czy-mieszanka-modeli-jest-lepsza-od-najlepszego-modelu) w scenariuszu `concept_partial` na 10 ziarnach rozwojowych |
 | Sprawdzenie, czy zmienianie wag się opłaca | [na 10 ziarnach rozwojowych](docs/METHOD.md#sprawdzenie-czy-zmienianie-wag-się-opłaca): tak, gdy zmienia się relacja między cechami a etykietą; nie, gdy najlepszy model pozostaje ten sam |
 | Porównanie stałego kroku z tymi metodami | [na 10 ziarnach rozwojowych](docs/METHOD.md#sprawdzenie-stały-krok-na-tle-metod-porównawczych): DMA i QP-Bayes mają wyraźnie mniejszy średni błąd, o 4-5%; BOA i ważenie według straty nie różnią się wyraźnie; stacking jest gorszy |
 | Algorytm adaptacyjny z bramką | tylko [opis](docs/METHOD.md), wersja robocza |
-| Strojenie metod fuzji | wykonane dla stałego kroku i metod porównawczych na danych syntetycznych; dla bramki tylko [zasady](docs/METHOD.md#zasady-strojenia) |
-| Dane rzeczywiste | brak |
+| Strojenie metod fuzji | wykonane dla stałego kroku i metod porównawczych na danych syntetycznych i na okresie strojenia Elec2; dla bramki tylko [zasady](docs/METHOD.md#zasady-strojenia) |
+| Zbiór Elec2: pobieranie, kontrola danych, cechy bez wycieku, podział | zaimplementowane i przetestowane, [opis](docs/ELEC2.md) |
+| Metody na Elec2 | [tylko na okresie strojenia](docs/ELEC2.md#wyniki-na-okresie-strojenia): modele bazowe przegrywają z powtarzaniem poprzedniej etykiety; zmienianie wag jest lepsze od równych wag, ale nie widać przewagi nad jednym dobrym modelem; okres testowy nieużyty |
+| Pozostałe dane rzeczywiste | brak |
 | Wyniki końcowych eksperymentów | brak |
 
 Kolejne etapy opisuje [roadmapa](docs/ROADMAP.md).
@@ -154,6 +156,30 @@ dziesięciu ziarnach rozwojowych. Modele bazowe są uczone raz na ziarno. Na kom
 Siatki są w sekcji `[comparison]` pliku `config/default.toml`, a metody i wyniki omawia
 [opis metody](docs/METHOD.md#metody-porównawcze).
 
+## Zbiór Elec2
+
+```powershell
+.venv\Scripts\python -m adaptive_fusion.elec2_data
+.venv\Scripts\python -m adaptive_fusion.elec2_check
+```
+
+Pierwsze polecenie raz pobiera dane z OpenML do `data/elec2.csv` i sprawdza, czy plik jest poprawny. Drugie wybiera
+ustawienia modeli bazowych i metod fuzji i porównuje je na okresie strojenia. Potrzebuje tabel z `comparison_check`. Na
+komputerze z 12 wątkami trwa około minuty. W `results/elec2/` zapisuje cztery wykresy i osiem tabel CSV:
+
+| Plik | Zawartość |
+|---|---|
+| `main.csv` | tabela główna: każda metoda z ustawieniami z Elec2 i z danych syntetycznych oraz różnica względem stałego kroku |
+| `all_settings.csv` | wyniki wszystkich ustawień każdej metody |
+| `base_models.csv` | modele bazowe bez korekty na tle punktów odniesienia |
+| `base_model_settings.csv` | wyniki wszystkich ustawień modeli bazowych na walidacji |
+| `synthetic_settings.csv` | najdokładniejsze i najspokojniejsze ustawienia z danych syntetycznych |
+| `correction.csv` | równe wagi i stały krok z korektą i bez niej |
+| `correction_parameters.csv` | parametry korekty użyte w każdej paczce |
+| `autocorrelations.csv` | autokorelacja prognoz modeli |
+
+Dane, cechy, podział i wyniki omawia [osobny dokument](docs/ELEC2.md).
+
 ## Przykład użycia
 
 Dwa modele, dwie obserwacje i równe wagi. Zapisz kod w pliku, np. `przyklad.py`, w głównym katalogu
@@ -207,9 +233,15 @@ print(round(brier_score(result.corrected, stream.y), 4))  # 0.16
 | `src/adaptive_fusion/fusion_figures.py` | wykresy tego porównania |
 | `src/adaptive_fusion/comparison_check.py` | strojenie metod porównawczych i porównanie ze stałym krokiem |
 | `src/adaptive_fusion/comparison_figures.py` | wykresy tego porównania |
+| `src/adaptive_fusion/setting_choice.py` | wybór ustawienia najdokładniejszego i najspokojniejszego |
+| `src/adaptive_fusion/elec2_data.py` | Elec2: pobieranie, kontrola danych, kalendarz, wczytywanie |
+| `src/adaptive_fusion/elec2_features.py` | Elec2: cechy i prognozy z poprzedniej etykiety |
+| `src/adaptive_fusion/elec2_check.py` | Elec2: porównanie metod na okresie strojenia |
+| `src/adaptive_fusion/elec2_figures.py` | Elec2: wykresy |
 | `config/default.toml` | domyślne ustawienia eksperymentu |
 | `tests/` | testy |
 | `docs/METHOD.md` | opis metody, danych syntetycznych, modeli bazowych, prostej fuzji, metod porównawczych i zasad strojenia, wersja robocza |
+| `docs/ELEC2.md` | opis zbioru Elec2, cech, podziału i wyników na okresie strojenia |
 | `docs/ROADMAP.md` | etapy projektu |
 | `pyproject.toml` | wersja Pythona, zależności i ustawienia narzędzi |
 

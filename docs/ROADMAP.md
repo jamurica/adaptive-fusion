@@ -14,7 +14,7 @@ Podane terminy są propozycjami. Ostateczny termin złożenia pracy to koniec cz
 | 3 | Szkielet kodu i dane syntetyczne | 14.02.2027 | zakończony |
 | 4 | Modele bazowe i prosta fuzja | 28.02.2027 | zakończony na danych syntetycznych: modele bazowe, podział w czasie, korekta kalibracji, stały krok i proste punkty odniesienia; [wyniki na ziarnach rozwojowych](METHOD.md#sprawdzenie-czy-zmienianie-wag-się-opłaca) |
 | 5 | Rozdział teoretyczny, pierwsza wersja | 7.03.2027 | nierozpoczęty |
-| 6 | Metody porównawcze z literatury i zbiór Elec2 | 21.03.2027 | w toku: stacking, ważenie według straty, DMA, QP-Bayes i BOA gotowe i [sprawdzone na ziarnach rozwojowych](METHOD.md#sprawdzenie-stały-krok-na-tle-metod-porównawczych); Elec2 nierozpoczęty |
+| 6 | Metody porównawcze z literatury i zbiór Elec2 | 21.03.2027 | w toku: stacking, ważenie według straty, DMA, QP-Bayes i BOA gotowe i [sprawdzone na ziarnach rozwojowych](METHOD.md#sprawdzenie-stały-krok-na-tle-metod-porównawczych); Elec2 wczytany i [sprawdzony na okresie strojenia](ELEC2.md), lista cech i zasada wyboru ustawień czekają na potwierdzenie promotorki, okres testowy nieużyty |
 | 7 | Mechanizm autorski: sygnały, bramka, ablacje na danych syntetycznych | 4.04.2027 | nierozpoczęty, czeka na rozmowę z promotorką |
 | 8 | Rozdział o metodzie | 11.04.2027 | nierozpoczęty |
 | 9 | Pozostałe dane rzeczywiste: NBA; Bank Marketing i BAF opcjonalnie* | 18.04.2027 | nierozpoczęty |
