@@ -45,6 +45,8 @@ from adaptive_fusion.comparison_check import (
     TUNED,
     make_method,
     method_keys,
+    setting_edges,
+    unfinished_lines,
 )
 from adaptive_fusion.config import (
     Config,
@@ -100,8 +102,8 @@ OUTPUT_DIR = Path("results/elec2")
 
 # Methods that also get a calmest setting: the gate will be compared with them.
 CALM_METHODS = (STEP, DMA, QP_BAYES, QP_BAYES_UNSEEN, BOA)
-# Delta is this part of the error of equal weights if the constant step has no gain over them.
-FALLBACK_DELTA_SHARE = 0.003
+# Delta is never smaller than this part of the error of equal weights.
+ERROR_DELTA_SHARE = 0.003
 SUSPICIOUS_ACCURACY = 0.93  # a model above this value probably sees the current price
 LAGS = (1, DAY)
 
@@ -230,6 +232,7 @@ class MethodRun:
     forecast: np.ndarray  # corrected probability of every row
     weights: np.ndarray | None  # weights used in every batch, None if the method has none
     parameters: np.ndarray | None  # a and d used in every batch, None without a correction
+    converged: bool = True  # False if a fit inside the method did not reach its solution
 
 
 def build_methods(
@@ -267,7 +270,8 @@ def _run_method(pair: tuple[WeightingMethod, Correction], stream: Stream, config
     parameters = None
     if isinstance(correction, PlattCorrection):
         parameters = used_parameters(correction.fitted, len(result.weights), config.label_delay)
-    return MethodRun(result.corrected, result.weights if method.has_weights else None, parameters)
+    weights = result.weights if method.has_weights else None
+    return MethodRun(result.corrected, weights, parameters, method.converged)
 
 
 def used_parameters(
@@ -293,6 +297,15 @@ def block_bootstrap(
     drawn = (starts[:, :, None] + np.arange(block)).reshape(samples, -1)[:, :n]
     low, high = np.quantile(differences[drawn].mean(axis=1), [0.025, 0.975])
     return float(low), float(high)
+
+
+def margin(gain: float, equal_error: float) -> float:
+    """Return delta for real data: the larger part of the gain and of the error of equal weights.
+
+    gain is the error of equal weights minus the error of the best constant step. A very small or
+    negative gain would otherwise give a margin close to zero.
+    """
+    return max(DELTA_SHARE * gain, ERROR_DELTA_SHARE * equal_error)
 
 
 class Row(NamedTuple):
@@ -348,9 +361,7 @@ class Elec2Result:
     @property
     def delta(self) -> float:
         """The provisional margin, calculated from full numbers."""
-        if self.gain > 0:
-            return DELTA_SHARE * self.gain
-        return FALLBACK_DELTA_SHARE * self.error(Key(WITH, EQUAL))
+        return margin(self.gain, self.error(Key(WITH, EQUAL)))
 
     @cached_property
     def choices(self) -> dict[str, Choice]:
@@ -400,14 +411,35 @@ class Elec2Result:
             rows.append(Row(name, self.single_role(name), NOT_TUNED, Key(WITH, name)))
         return rows
 
-    def difference(self, key: Key) -> tuple[float, float, float]:
-        """Return the mean difference from the constant step and its approximate 95% interval."""
+    def difference(self, key: Key, reference: Key | None = None) -> tuple[float, float, float]:
+        """Return the mean difference between two errors and its approximate 95% interval.
+
+        The reference is the most accurate constant step, unless another one is given.
+        """
         batches, elec2 = self.settings.scored, self.settings.elec2
-        values = (self.batch_errors(key) - self.batch_errors(self.step))[batches]
+        values = (self.batch_errors(key) - self.batch_errors(reference or self.step))[batches]
         interval = block_bootstrap(
             values, elec2.bootstrap_block, elec2.bootstrap_samples, self.settings.config.seed
         )
         return float(values.mean()), *interval
+
+    @property
+    def gain_from_change(self) -> tuple[float, float, float]:
+        """Compare the best constant step with fixed optimised weights. Minus: change helped."""
+        return self.difference(self.step, Key(WITH, FIXED))
+
+    @property
+    def change_was_needed(self) -> bool:
+        """Changing weights was needed if the whole interval of the difference is below zero."""
+        mean, _, high = self.gain_from_change
+        return mean < 0 and high < 0
+
+    def edges(self, row: Row) -> list[str]:
+        """Return the parameters of a tuned setting that lie at the edge of the grid."""
+        if row.method not in TUNED:
+            return []
+        settings = self.settings
+        return setting_edges(row.method, row.key.method, settings.fusion, settings.method_grids)
 
     @property
     def autocorrelations(self) -> dict[str, list[float]]:
@@ -511,13 +543,15 @@ def save_tables(result: Elec2Result, output_dir: Path) -> list[Path]:
         main_rows.append([row.method, row.choice, row.source, str(row.key.method)])
         main_rows[-1] += [*result.scores(forecast), result.movement(row.key)]
         main_rows[-1] += result.difference(row.key)
-        main_rows[-1] += [_learning(row.method, settings), _note(row.source, settings)]
+        main_rows[-1] += [", ".join(result.edges(row)), _learning(row.method, settings)]
+        main_rows[-1].append(_note(row.source, settings))
     grid_rows = [
         [
             name,
             str(key.method),
             *result.scores(result.runs[key].forecast),
             result.movement(key),
+            "" if result.runs[key].converged else "nie",
             "tak" if i == result.choices[name].accurate else "",
             "tak" if name in CALM_METHODS and i == result.choices[name].calm else "",
         ]
@@ -558,18 +592,41 @@ def save_tables(result: Elec2Result, output_dir: Path) -> list[Path]:
                 "różnica Brier Score względem stałego kroku",
                 "przybliżony przedział 95%, od",
                 "przybliżony przedział 95%, do",
+                "na brzegu siatki",
                 "kiedy się uczy",
                 "uwaga",
             ],
             main_rows,
         ),
         "all_settings.csv": (
-            ["metoda", "ustawienie", *SCORE_COLUMNS, "ruch wag", ACCURATE, CALM],
+            ["metoda", "ustawienie", *SCORE_COLUMNS, "ruch wag", "zbieżne", ACCURATE, CALM],
             grid_rows,
         ),
         "correction.csv": (
             ["metoda", "korekta", *SCORE_COLUMNS, "ruch wag"],
             correction_rows(result),
+        ),
+        "change_needed.csv": (
+            [
+                "najlepszy stały krok",
+                "Brier Score stałego kroku",
+                "Brier Score stałych zoptymalizowanych wag",
+                "różnica",
+                "przybliżony przedział 95%, od",
+                "przybliżony przedział 95%, do",
+                "czy zmienianie wag było potrzebne",
+                "delta",
+            ],
+            [
+                [
+                    str(result.step.method),
+                    result.error(result.step),
+                    result.error(Key(WITH, FIXED)),
+                    *result.gain_from_change,
+                    "tak" if result.change_was_needed else "nie",
+                    f"{result.delta:.7f}",
+                ]
+            ],
         ),
         "correction_parameters.csv": (
             ["paczka", "a, równe wagi", "d, równe wagi", "a, stały krok", "d, stały krok"],
@@ -638,9 +695,25 @@ def summary(result: Elec2Result) -> str:
         )
         numbers += f"{values[0]:>9}{values[1]:>8}{values[2]:>8}"
         lines.append(f"{row.key.method!s:<58}{row.source:<18}{row.choice:<18}{numbers}")
-    rule = "2% zysku stałego kroku" if result.gain > 0 else "brak zysku: 0,3% błędu równych wag"
+    edges = {}
+    for row in result.main_rows:
+        if row.source == ON_ELEC2 and result.edges(row):
+            edges[str(row.key.method)] = ", ".join(result.edges(row))
+    lines.append("Ustawienia wybrane na Elec2, które leżą na brzegu siatki:")
+    lines += [f"  {name}: {text}" for name, text in edges.items()] or ["  brak"]
+    keys = result.keys(STACKING)
+    lines += unfinished_lines({str(k.method): int(not result.runs[k].converged) for k in keys}, 1)
+    from_gain = DELTA_SHARE * result.gain >= result.delta
+    rule = "2% zysku stałego kroku" if from_gain else "0,3% błędu równych wag"
     lines.append(f"Zysk stałego kroku względem równych wag: {_number(result.gain, 6)}")
     lines.append(f"delta (tymczasowa, {rule}): {_number(result.delta, 7)}")
+
+    mean, low, high = (_number(1000 * value, 2) for value in result.gain_from_change)
+    lines += ["", "Czy zmienianie wag było potrzebne? "]
+    lines[-1] += "TAK" if result.change_was_needed else "NIE"
+    lines.append(
+        f"  Najlepszy stały krok minus stałe zoptymalizowane wagi, x 1000: {mean} [{low}; {high}]"
+    )
 
     lines += ["", "Korekta (jedno ustawienie stałego kroku):"]
     for method, correction, brier, loss, _, movement in correction_rows(result):

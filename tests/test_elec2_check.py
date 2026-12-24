@@ -20,6 +20,7 @@ from adaptive_fusion.elec2_check import (
     CheckSettings,
     block_bootstrap,
     build_methods,
+    margin,
     run_base_models,
     run_check,
     save_figures,
@@ -116,7 +117,7 @@ def test_the_test_period_changes_nothing(result, tmp_path):
     save_tables(result, tmp_path / "before")
     save_tables(again, tmp_path / "after")
     names = sorted(file.name for file in (tmp_path / "before").iterdir())
-    assert len(names) == 7
+    assert len(names) == 8
     for name in names:
         before, after = ((tmp_path / d / name).read_bytes() for d in ("before", "after"))
         assert before == after, name
@@ -266,7 +267,7 @@ def test_choices_and_delta_follow_the_rule(result):
     errors = [result.error(key) for key in result.keys(STEP)]
     equal = result.error(Key(WITH, EQUAL))
     gain = equal - min(errors)
-    assert result.delta == (0.02 * gain if gain > 0 else 0.003 * equal)
+    assert result.delta == max(0.02 * gain, 0.003 * equal)
     for name in TUNED:
         errors = [result.error(key) for key in result.keys(name)]
         assert errors[result.choices[name].accurate] == min(errors)
@@ -278,6 +279,45 @@ def test_choices_and_delta_follow_the_rule(result):
                 m for m, e in zip(movements, errors, strict=True) if e <= min(errors) + result.delta
             ]
             assert movements[calm] == min(allowed)
+
+
+@pytest.mark.parametrize(
+    ("gain", "equal_error", "expected"),
+    [
+        (0.02, 0.10, 0.0004),  # 2% of the gain is 0.0004, more than 0.3% of the error: 0.0003
+        (0.01, 0.10, 0.0003),  # 2% of the gain is only 0.0002
+        (-0.01, 0.10, 0.0003),
+    ],
+)
+def test_delta_takes_the_larger_part(gain, equal_error, expected):
+    assert margin(gain, equal_error) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(
+    ("better", "needed"),
+    [
+        (np.full(16, 0.05), True),  # the constant step is better in every batch
+        (np.full(16, -0.05), False),
+        (np.zeros(16), False),
+        # Better on average, but only because of the first batches, so the interval includes zero.
+        (np.repeat([0.3, -0.05], [4, 12]), False),
+    ],
+)
+def test_change_was_needed_only_if_the_whole_interval_is_below_zero(result, better, needed):
+    y = result.base.stream.y
+    gains = np.repeat(np.concatenate([np.zeros(8), better]), DAY)
+    # The error of fixed weights is 0.4 in every row and the error of the constant step is smaller
+    # by the given gain.
+    forecasts = {Key(WITH, FIXED): np.full(y.size, 0.4)}
+    forecasts |= {key: np.full(y.size, 0.4) - gains for key in result.keys(STEP)}
+    runs = dict(result.runs)
+    for key, squared in forecasts.items():
+        runs[key] = replace(runs[key], forecast=np.abs(y - np.sqrt(squared)))
+    changed = replace(result, runs=runs)
+    mean, low, high = changed.gain_from_change
+    assert mean == pytest.approx(-better.mean(), abs=1e-12)
+    assert low <= mean + 1e-12 and mean <= high + 1e-12
+    assert changed.change_was_needed == needed
 
 
 def test_delta_without_a_gain_is_a_part_of_the_error_of_equal_weights(result):
@@ -367,6 +407,6 @@ def test_default_settings_give_the_agreed_batches():
     assert settings.config.batch_size == 48
     assert (settings.n_warmup, settings.scored) == (63, slice(63, 189))
     assert (settings.warmup_text, settings.scored_text) == ("377-439", "440-565")
-    # 12 settings of each of the 7 methods, and the constant step without the correction.
-    assert len(build_methods(settings)) == 4 + 2 + 1 + 7 * 12 + 12
+    # 24 settings of each of the 7 methods, and the constant step without the correction.
+    assert len(build_methods(settings)) == 4 + 2 + 1 + 7 * 24 + 24
     assert {DMA, QP_BAYES} < set(CALM_METHODS)
