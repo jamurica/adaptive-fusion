@@ -1,7 +1,10 @@
 """Features of the base models for Elec2, and forecasts that only repeat the previous label.
 
-The current price reveals the label, so a forecast for row i may use prices and demand only from
-rows before i. If labels are k batches late, everything is moved back by another 48 * k rows.
+The current price reveals the label, so a forecast for row i may use prices, demand and labels only
+from rows before i. If labels are k batches late, everything is moved back by another 48 * k rows.
+
+There are two versions of the features. "relative" compares the last prices and demand with their
+mean over the last day, just as the label does. "levels" holds the prices and demand themselves.
 """
 
 from collections.abc import Callable
@@ -23,12 +26,38 @@ class Past:
 
     price: np.ndarray
     demand: np.ndarray
+    label: np.ndarray  # the last known label, as 0 or 1
+    price_constant: float  # added to the standard deviation of the price
     hour: np.ndarray  # half-hour of the day, 0 to 47
     weekend: np.ndarray  # 1 on Saturday and Sunday
 
 
-# To change the features, edit this table and the list in the [elec2] section of the config.
+def _relative_price(past: Past, position: int) -> np.ndarray:
+    """Return how many standard deviations one of the last 48 prices lies above their mean."""
+    spread = past.price.std(axis=1) + past.price_constant
+    return (past.price[:, position] - past.price.mean(axis=1)) / spread
+
+
+def _relative_demand(past: Past, position: int) -> np.ndarray:
+    # The range is compared with 0, because rounding may give equal values a tiny deviation.
+    constant = np.flatnonzero(np.ptp(past.demand, axis=1) == 0)
+    if len(constant):
+        raise ValueError(
+            f"demand did not change in the 48 values known for {len(constant)} rows, first row "
+            f"{constant[0]}, so the relative demand cannot be calculated"
+        )
+    return (past.demand[:, position] - past.demand.mean(axis=1)) / past.demand.std(axis=1)
+
+
+# To change the features, edit this table and the lists in the [elec2.features] section of the
+# config.
 FEATURES: dict[str, Callable[[Past], np.ndarray]] = {
+    "price_relative_1": lambda past: _relative_price(past, -1),
+    "price_relative_2": lambda past: _relative_price(past, -2),
+    "price_relative_48": lambda past: _relative_price(past, 0),
+    "demand_relative_1": lambda past: _relative_demand(past, -1),
+    "demand_relative_48": lambda past: _relative_demand(past, 0),
+    "previous_label": lambda past: past.label,
     "price_lag_1": lambda past: past.price[:, -1],
     "price_lag_2": lambda past: past.price[:, -2],
     "price_lag_48": lambda past: past.price[:, 0],
@@ -54,9 +83,17 @@ def known_windows(values: np.ndarray, label_delay: int) -> np.ndarray:
 
 
 def build_features(
-    price: np.ndarray, demand: np.ndarray, names: list[str], label_delay: int
+    price: np.ndarray,
+    demand: np.ndarray,
+    y: np.ndarray,
+    names: list[str],
+    label_delay: int,
+    price_constant: float,
 ) -> np.ndarray:
-    """Return X with one column per name. Rows without a full history contain nan."""
+    """Return X with one column per name. Rows without a full history contain nan.
+
+    y may be used only for the previous label. price_constant matters only for relative prices.
+    """
     unknown = [name for name in names if name not in FEATURES]
     if unknown:
         raise ValueError(f"unknown features: {', '.join(unknown)}")
@@ -66,6 +103,8 @@ def build_features(
     past = Past(
         price=known_windows(price, label_delay),
         demand=known_windows(demand, label_delay),
+        label=known_windows(y, label_delay)[:, -1],
+        price_constant=price_constant,
         hour=rows % DAY,
         weekend=is_weekend[batches].astype(float),
     )

@@ -1,5 +1,6 @@
 """Run the base models and all fusion methods on the tuning period of Elec2.
 
+Everything is done separately for every version of the features, with its own settings.
 The settings are chosen on the same batches on which the errors are reported, so the errors of the
 tuned methods are slightly optimistic. Settings chosen on artificial data are shown next to them.
 
@@ -76,7 +77,7 @@ from adaptive_fusion.elec2_features import (
     build_features,
     previous_label_forecasts,
 )
-from adaptive_fusion.elec2_figures import save_elec2_figures
+from adaptive_fusion.elec2_figures import save_elec2_figures, save_up_share_figure
 from adaptive_fusion.fusion import EqualWeights, WeightingMethod
 from adaptive_fusion.fusion_check import (
     DELTA_SHARE,
@@ -107,6 +108,8 @@ LAGS = (1, DAY)
 REPEATED, CONDITIONAL = "powtórzona poprzednia etykieta", "P(UP) przy znanej poprzedniej etykiecie"
 ACCURATE, CALM = "najdokładniejsze", "najspokojniejsze"
 ON_ELEC2, ON_SYNTHETIC, NOT_TUNED = "Elec2", "dane syntetyczne", "bez strojenia"
+# Two different single models: one could be chosen before the scored batches, the other could not.
+BEFOREHAND, HINDSIGHT = "wybrany z góry", "najlepszy po fakcie"
 
 
 @dataclass(frozen=True)
@@ -171,16 +174,22 @@ class BaseResult:
     class_share: np.ndarray
 
 
-def run_base_models(data: Elec2Data, settings: CheckSettings, map_function=map) -> BaseResult:
-    """Choose the settings, fit the models on the training period and predict the tuning period."""
+def run_base_models(
+    data: Elec2Data, settings: CheckSettings, version: str, map_function=map
+) -> BaseResult:
+    """Choose the settings, fit the models on the training period and predict the tuning period.
+
+    version is the name of one list of features.
+    """
     periods, seed = settings.periods, settings.config.seed
     if len(data.y) != periods.n_rows:
         raise ValueError(
             f"the data must end with the tuning period, at row {periods.n_rows}, "
             f"got {len(data.y)} rows"
         )
-    delay = settings.config.label_delay
-    X = build_features(data.price, data.demand, settings.elec2.features, delay)
+    delay, elec2 = settings.config.label_delay, settings.elec2
+    names = elec2.features[version]
+    X = build_features(data.price, data.demand, data.y, names, delay, elec2.price_constant)
     columns = tuple(range(X.shape[1]))
 
     grids = settings.model_grids
@@ -297,8 +306,9 @@ class Row(NamedTuple):
 
 @dataclass(frozen=True, eq=False)
 class Elec2Result:
-    """Everything the tables and figures need."""
+    """Everything the tables and figures of one version of the features need."""
 
+    version: str
     settings: CheckSettings
     base: BaseResult
     runs: dict[Key, MethodRun]
@@ -359,8 +369,20 @@ class Elec2Result:
         return self.keys(STEP)[self.choices[STEP].accurate]
 
     @property
-    def best_single(self) -> Key:
-        return min((Key(WITH, name) for name in SHORT_NAMES), key=self.error)
+    def chosen_beforehand(self) -> str:
+        """The single model with the smallest validation Log Loss, known in advance."""
+        best = min(MODEL_NAMES, key=lambda name: min(self.base.scores[name]))
+        return SHORT_NAMES[MODEL_NAMES.index(best)]
+
+    @property
+    def best_in_hindsight(self) -> str:
+        """The single model with the smallest error, with correction, on the scored batches."""
+        return min(SHORT_NAMES, key=lambda name: self.error(Key(WITH, name)))
+
+    def single_role(self, name: str) -> str:
+        """Say which of the two single models this is. It may be both or none of them."""
+        roles = ((BEFOREHAND, self.chosen_beforehand), (HINDSIGHT, self.best_in_hindsight))
+        return ", ".join(role for role, model in roles if model == name) or "-"
 
     @cached_property
     def main_rows(self) -> list[Row]:
@@ -375,7 +397,7 @@ class Elec2Result:
             if calm is not None:
                 rows.append(Row(name, CALM, ON_SYNTHETIC, calm))
         for name in (EQUAL, FIXED, *SHORT_NAMES):
-            rows.append(Row(name, "-", NOT_TUNED, Key(WITH, name)))
+            rows.append(Row(name, self.single_role(name), NOT_TUNED, Key(WITH, name)))
         return rows
 
     def difference(self, key: Key) -> tuple[float, float, float]:
@@ -403,21 +425,30 @@ def run_check(
     synthetic: dict[str, tuple[str, str | None]],
     workers: int = 1,
     report: Callable[[str], None] = lambda text: None,
-) -> Elec2Result:
-    """Run everything. data must not contain the test period.
+) -> dict[str, Elec2Result]:
+    """Run everything for every version of the features. data must not contain the test period.
 
     synthetic holds the names of the settings chosen on artificial data. The number of processes
     does not affect the result.
     """
+
+    def run_versions(map_function) -> dict[str, Elec2Result]:
+        return {
+            version: _run_version(data, settings, version, synthetic, map_function, report)
+            for version in settings.elec2.features
+        }
+
     if workers == 1:
-        return _run_check(data, settings, synthetic, map, report)
+        return run_versions(map)
     with ProcessPoolExecutor(workers) as pool:
-        return _run_check(data, settings, synthetic, pool.map, report)
+        return run_versions(pool.map)
 
 
-def _run_check(data, settings: CheckSettings, synthetic, map_function, report) -> Elec2Result:
-    base = run_base_models(data, settings, map_function)
-    report("Modele bazowe gotowe, teraz metody fuzji.")
+def _run_version(
+    data, settings: CheckSettings, version: str, synthetic, map_function, report
+) -> Elec2Result:
+    base = run_base_models(data, settings, version, map_function)
+    report(f"Cechy {version}: modele bazowe gotowe, teraz metody fuzji.")
     methods = build_methods(settings)
     function = partial(_run_method, stream=base.stream, config=settings.config)
     runs = dict(zip(methods, map_function(function, methods.values()), strict=True))
@@ -426,7 +457,7 @@ def _run_check(data, settings: CheckSettings, synthetic, map_function, report) -
         name: (by_name[accurate], None if calm is None else by_name[calm])
         for name, (accurate, calm) in synthetic.items()
     }
-    return Elec2Result(settings, base, runs, found)
+    return Elec2Result(version, settings, base, runs, found)
 
 
 # --- Output ---
@@ -471,7 +502,7 @@ def correction_rows(result: Elec2Result) -> list[list]:
     return rows
 
 
-def save_tables(result: Elec2Result, synthetic_table: list[list], output_dir: Path) -> list[Path]:
+def save_tables(result: Elec2Result, output_dir: Path) -> list[Path]:
     """Save the results as CSV files with Polish headers. The numbers are rounded only here."""
     settings, base = result.settings, result.base
     main_rows = []
@@ -536,7 +567,6 @@ def save_tables(result: Elec2Result, synthetic_table: list[list], output_dir: Pa
             ["metoda", "ustawienie", *SCORE_COLUMNS, "ruch wag", ACCURATE, CALM],
             grid_rows,
         ),
-        "synthetic_settings.csv": (synthetic_table[0], synthetic_table[1:]),
         "correction.csv": (
             ["metoda", "korekta", *SCORE_COLUMNS, "ruch wag"],
             correction_rows(result),
@@ -562,7 +592,8 @@ def _number(value, digits: int = 4) -> str:
 def summary(result: Elec2Result) -> str:
     """Return a short report in Polish."""
     settings, base = result.settings, result.base
-    lines = ["Wybrane ustawienia modeli bazowych (najmniejszy Log Loss na walidacji):"]
+    lines = [f"=== Cechy {result.version} ===", ""]
+    lines.append("Wybrane ustawienia modeli bazowych (najmniejszy Log Loss na walidacji):")
     for name, short in zip(MODEL_NAMES, SHORT_NAMES, strict=True):
         text = ", ".join(f"{k}={v}" for k, v in base.chosen[name].items())
         edges = ", ".join(edge_values(name, base.chosen[name], settings.model_grids)) or "brak"
@@ -577,6 +608,14 @@ def summary(result: Elec2Result) -> str:
             lines.append(
                 f"  UWAGA: {name} ma podejrzanie dużą trafność. Sprawdź, czy nie ma wycieku."
             )
+    raw = min(base_rows(result)[: len(SHORT_NAMES)], key=lambda row: row[1])[0]
+    lines.append(
+        f"Pojedynczy model {BEFOREHAND} (Log Loss na walidacji): {result.chosen_beforehand}"
+    )
+    lines.append(
+        f"Pojedynczy model {HINDSIGHT} (Brier Score w części ocenianej): "
+        f"{result.best_in_hindsight} z korektą, {raw} bez korekty"
+    )
     down, up = base.previous.up_after_down, base.previous.up_after_up
     lines.append(f"P(UP) po DOWN: {_number(down)}, po UP: {_number(up)} (z okresu uczenia)")
 
@@ -618,15 +657,15 @@ def summary(result: Elec2Result) -> str:
     return "\n".join(lines)
 
 
-def save_figures(data: Elec2Data, result: Elec2Result, output_dir: Path) -> list[Path]:
+def save_figures(result: Elec2Result, output_dir: Path) -> list[Path]:
     dma = result.keys(DMA)[result.choices[DMA].accurate]
-    single = result.best_single
+    single = result.best_in_hindsight
     names = {str(key.method): key for key in (result.step, dma)}
     return save_elec2_figures(
-        up_share=data.y.reshape(-1, DAY).mean(axis=1),
+        version=result.version,
         errors={
             EQUAL: result.batch_errors(Key(WITH, EQUAL)),
-            f"najlepszy pojedynczy model ({single.method})": result.batch_errors(single),
+            f"pojedynczy model {HINDSIGHT} ({single})": result.batch_errors(Key(WITH, single)),
             **{name: result.batch_errors(key) for name, key in names.items()},
         },
         weights={name: result.runs[key].weights for name, key in names.items()},
@@ -662,7 +701,7 @@ def main(
     synthetic_dir: Path = SYNTHETIC_DIR,
     output_dir: Path = OUTPUT_DIR,
     workers: int | None = None,
-) -> Elec2Result:
+) -> dict[str, Elec2Result]:
     """Check the file, run everything, save the tables and figures, and print a summary."""
     start = time.perf_counter()
     if not data_path.exists():
@@ -676,14 +715,18 @@ def main(
     data = load_elec2(data_path, settings.elec2)
     # Half of the processors, so that the computer stays usable.
     workers = workers or max(1, (os.cpu_count() or 2) // 2)
-    result = run_check(data, settings, synthetic, workers, report=print)
-    save_tables(result, synthetic_table, output_dir)
-    save_figures(data, result, output_dir)
-    print(summary(result))
+    results = run_check(data, settings, synthetic, workers, report=print)
+    header, *rows = synthetic_table
+    write_tables({"synthetic_settings.csv": (header, rows)}, output_dir)
+    save_up_share_figure(data.y.reshape(-1, DAY).mean(axis=1), settings.elec2, output_dir)
+    for version, result in results.items():
+        save_tables(result, output_dir / version)
+        save_figures(result, output_dir / version)
+        print(f"\n{summary(result)}")
     print(f"\nTabele i wykresy: {output_dir}")
     seconds = f"{time.perf_counter() - start:.0f}"
     print(f"Czas: {seconds} s (procesy działające równolegle: {workers})")
-    return result
+    return results
 
 
 if __name__ == "__main__":

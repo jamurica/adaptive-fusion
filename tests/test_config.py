@@ -286,7 +286,8 @@ ELEC2 = {
     "tuning_batch": 377,
     "first_scored_batch": 440,
     "test_batch": 566,
-    "features": ["price_lag_1", "weekend"],
+    "features": {"relative": ["previous_label", "weekend"], "levels": ["price_lag_1", "weekend"]},
+    "price_constant": 0.0001,
     "bootstrap_block": 10,
     "bootstrap_samples": 100,
 }
@@ -299,7 +300,11 @@ def test_default_elec2_settings_are_loaded():
         440,
         566,
     )
-    assert len(settings.features) == 11
+    assert {name: len(names) for name, names in settings.features.items()} == {
+        "relative": 9,
+        "levels": 11,
+    }
+    assert settings.price_constant == 0.0001
     assert settings.bootstrap_block == 10
 
 
@@ -309,8 +314,11 @@ def test_default_elec2_settings_are_loaded():
         ({"tuning_batch": 1}, "tuning_batch must be at least 2"),
         ({"first_scored_batch": 377}, "first_scored_batch must be at least 378"),
         ({"test_batch": 440}, "test_batch must be at least 441"),
-        ({"features": []}, "features must be a non-empty list"),
-        ({"features": ["weekend", "weekend"]}, "features must not repeat"),
+        ({"features": ["weekend"]}, "features must be a section with lists"),
+        ({"features": {}}, "features must be a section with lists"),
+        ({"features": {"levels": []}}, "features.levels must be a non-empty list"),
+        ({"features": {"levels": ["weekend", "weekend"]}}, "features.levels must not repeat"),
+        ({"price_constant": -0.1}, "price_constant must not be negative"),
         ({"bootstrap_block": 0}, "bootstrap_block must be at least 1"),
     ],
 )

@@ -155,6 +155,12 @@ def _check_positive(name: str, value) -> None:
         raise ValueError(f"{name} must be positive, got {value}")
 
 
+def _check_not_negative(name: str, value) -> None:
+    _check_number(name, value)
+    if value < 0:
+        raise ValueError(f"{name} must not be negative, got {value}")
+
+
 def _check_max_features(name: str, value) -> None:
     if value not in ("sqrt", "all"):
         raise ValueError(f'{name} must be "sqrt" or "all", got {value!r}')
@@ -289,7 +295,9 @@ class Elec2Settings:
     tuning_batch: int  # first batch after the training period
     first_scored_batch: int  # earlier tuning batches are a warm-up of the fusion methods
     test_batch: int  # first batch of the test period
-    features: list[str]  # names from FEATURES in elec2_features.py
+    # Versions of the features, the main one first: names from FEATURES in elec2_features.py.
+    features: dict[str, list[str]]
+    price_constant: float  # added to the standard deviation of the price in the relative features
     bootstrap_block: int  # batches drawn together
     bootstrap_samples: int
 
@@ -299,10 +307,14 @@ class Elec2Settings:
         _check_integer("test_batch", self.test_batch, self.first_scored_batch + 1)
         _check_count("bootstrap_block", self.bootstrap_block)
         _check_count("bootstrap_samples", self.bootstrap_samples)
-        if not isinstance(self.features, list) or not self.features:
-            raise ValueError(f"features must be a non-empty list, got {self.features!r}")
-        if len(set(self.features)) < len(self.features):
-            raise ValueError(f"features must not repeat, got {self.features}")
+        _check_not_negative("price_constant", self.price_constant)
+        if not isinstance(self.features, dict) or not self.features:
+            raise ValueError(f"features must be a section with lists, got {self.features!r}")
+        for version, names in self.features.items():
+            if not isinstance(names, list) or not names:
+                raise ValueError(f"features.{version} must be a non-empty list, got {names!r}")
+            if len(set(names)) < len(names):
+                raise ValueError(f"features.{version} must not repeat, got {names}")
 
 
 def _read_toml(path: str | Path) -> dict:

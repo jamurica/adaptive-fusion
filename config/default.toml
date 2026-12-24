@@ -136,9 +136,30 @@ tuning_batch = 377
 first_scored_batch = 440
 test_batch = 566
 
-# Features of the base models, in the order of the columns. Every name must be in FEATURES in
-# elec2_features.py. The list has not been confirmed by the supervisor yet.
-features = [
+# Added to the standard deviation of the price in the relative features, so that a day with almost
+# constant prices does not give huge values.
+price_constant = 0.0001
+
+# Intervals for the difference between two methods: whole blocks of neighbouring batches are drawn.
+bootstrap_block = 10
+bootstrap_samples = 10000
+
+# Two versions of the features of the base models, in the order of the columns. The main one comes
+# first and both are always reported. Every name must be in FEATURES in elec2_features.py. The lists
+# have not been confirmed by the supervisor yet.
+[elec2.features]
+relative = [
+    "price_relative_1",
+    "price_relative_2",
+    "price_relative_48",
+    "demand_relative_1",
+    "demand_relative_48",
+    "previous_label",
+    "time_sin",
+    "time_cos",
+    "weekend",
+]
+levels = [
     "price_lag_1",
     "price_lag_2",
     "price_lag_48",
@@ -151,7 +172,3 @@ features = [
     "time_cos",
     "weekend",
 ]
-
-# Intervals for the difference between two methods: whole blocks of neighbouring batches are drawn.
-bootstrap_block = 10
-bootstrap_samples = 10000

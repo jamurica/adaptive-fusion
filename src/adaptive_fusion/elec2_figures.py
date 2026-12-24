@@ -29,25 +29,37 @@ def block_means(values: np.ndarray, size: int) -> np.ndarray:
     return values[: n_blocks * size].reshape(n_blocks, size).mean(axis=1)
 
 
+def save_up_share_figure(up_share: np.ndarray, settings: Elec2Settings, output_dir: Path) -> Path:
+    """Save the share of UP in every batch from 0 on. It does not depend on the features."""
+    return _save({"up_share.png": _draw_up_share(up_share, settings)}, output_dir)[0]
+
+
 def save_elec2_figures(
-    up_share: np.ndarray,
+    version: str,
     errors: dict[str, np.ndarray],
     weights: dict[str, np.ndarray],
     parameters: dict[str, np.ndarray],
     settings: Elec2Settings,
     output_dir: Path,
 ) -> list[Path]:
-    """Save four PNG files.
+    """Save three PNG files for one version of the features.
 
-    up_share starts at batch 0, the other arrays start at the first tuning batch. errors holds four
-    methods in the order of ERROR_STYLES.
+    The arrays start at the first tuning batch. errors holds four methods in the order of
+    ERROR_STYLES.
     """
     figures = {
-        "up_share.png": _draw_up_share(up_share, settings),
         "errors.png": _draw_errors(errors, settings),
         "weights.png": _draw_weights(weights, settings),
         "correction_parameters.png": _draw_parameters(parameters, settings),
     }
+    titles = ("błąd metod", "wagi modeli", "parametry korekty")
+    for figure, title in zip(figures.values(), titles, strict=True):
+        text = f"Elec2, cechy {version}: {title} w okresie strojenia"
+        figure.suptitle(text, color=INK, fontsize=14)
+    return _save(figures, output_dir)
+
+
+def _save(figures: dict[str, Figure], output_dir: Path) -> list[Path]:
     output_dir.mkdir(parents=True, exist_ok=True)
     paths = []
     for name, figure in figures.items():
@@ -86,7 +98,6 @@ def _draw_up_share(up_share: np.ndarray, settings: Elec2Settings) -> Figure:
 
 def _draw_errors(errors: dict[str, np.ndarray], settings: Elec2Settings) -> Figure:
     figure = Figure(figsize=(11, 5.5), layout="constrained")
-    figure.suptitle("Elec2: błąd metod w okresie strojenia", color=INK, fontsize=14)
     axis = figure.subplots()
     for (name, values), (color, style, width, marker) in zip(
         errors.items(), ERROR_STYLES, strict=True
@@ -114,7 +125,6 @@ def _draw_errors(errors: dict[str, np.ndarray], settings: Elec2Settings) -> Figu
 
 def _draw_weights(weights: dict[str, np.ndarray], settings: Elec2Settings) -> Figure:
     figure = Figure(figsize=(11, 3.4 * len(weights) + 1), layout="constrained")
-    figure.suptitle("Elec2: wagi modeli w okresie strojenia", color=INK, fontsize=14)
     axes = figure.subplots(len(weights), 1, sharex=True, squeeze=False)[:, 0]
     for axis, (name, values) in zip(axes, weights.items(), strict=True):
         batches = settings.tuning_batch + np.arange(len(values))
@@ -146,7 +156,6 @@ def _draw_weights(weights: dict[str, np.ndarray], settings: Elec2Settings) -> Fi
 
 def _draw_parameters(parameters: dict[str, np.ndarray], settings: Elec2Settings) -> Figure:
     figure = Figure(figsize=(11, 7), layout="constrained")
-    figure.suptitle("Elec2: parametry korekty w okresie strojenia", color=INK, fontsize=14)
     axes = figure.subplots(2, 1, sharex=True)
     panels = (
         ("a: pewność prognoz (1 oznacza brak zmiany)", "a", 1.0),
