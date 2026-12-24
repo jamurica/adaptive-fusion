@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from adaptive_fusion.metrics import brier_score, weight_variation
+from adaptive_fusion.metrics import brier_score, excess_error, weight_variation
 
 
 def test_brier_score_matches_hand_calculation():
@@ -27,6 +27,25 @@ def test_brier_score_range():
 def test_brier_score_rejects_invalid_input(p, y, message):
     with pytest.raises(ValueError, match=message):
         brier_score(p, y)
+
+
+def test_excess_error_matches_hand_calculation():
+    # (0.6 - 0.8)^2 = 0.04 and (0.5 - 0.5)^2 = 0, so the mean is 0.02
+    assert excess_error([0.6, 0.5], [0.8, 0.5]) == pytest.approx(0.02)
+    assert excess_error([0.8, 0.5], [0.8, 0.5]) == 0.0
+
+
+@pytest.mark.parametrize(
+    ("p_hat", "p", "message"),
+    [
+        ([0.5, 0.5], [0.5], "p_hat and p must be non-empty vectors of equal length"),
+        ([1.5], [0.5], "p_hat contains probabilities outside"),
+        ([0.5], [np.nan], "p contains missing"),
+    ],
+)
+def test_excess_error_rejects_invalid_input(p_hat, p, message):
+    with pytest.raises(ValueError, match=message):
+        excess_error(p_hat, p)
 
 
 def test_weight_variation_matches_hand_calculation():
