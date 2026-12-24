@@ -121,6 +121,13 @@ znają już etykiety tej paczki, więc ocena nimi byłaby nieuczciwa.
 **Stałe ustawienia wewnątrz bramki.** Propozycja używana przez bramkę ma zawsze okno 2 paczek i zapominanie
 0,95. Nie przejmuje ustawień dostrojonych dla osobnej metody porównawczej z kilkoma stałymi krokami.
 
+**Piąte źródło propozycji. Status: przyjęte, niezaimplementowane.** Obok czterech wersji o stałych krokach propozycja
+dostanie piąte wagi: z DMA ze stałym zapominaniem 0,9. Cztery kroki i sama bramka zostają bez zmian. Wersja bez bramki
+też dostanie to piąte źródło, bo inaczej porównanie z nią nie pokazywałoby wpływu samej bramki.
+
+- Zmianę wybrano po próbie na 16 ziarnach, wykonanej poza tym repozytorium. Tutaj nie została jeszcze sprawdzona.
+- Promotorka jeszcze jej nie potwierdziła.
+
 ## 3. Decyzja: bramka
 
 **Status: niezaimplementowane.**
@@ -156,7 +163,7 @@ $$c(q) = \sigma(a \cdot \text{logit}(q) + d), \qquad c'(q) = \frac{a \, c(q)\,(1
 $\sigma$ to funkcja logistyczna. Przed obliczeniami $q$ jest przycinane do przedziału [0,001; 0,999]. Nachylenie
 $c'(q)$ jest potrzebne przy [doborze wag](#stały-krok-wzory).
 
-**Dopasowanie.** Po każdej zmianie wag $a$ i $d$ są liczone od nowa na 8 ostatnich ujawnionych paczkach (na początku
+**Dopasowanie.** Po każdej zmianie wag $a$ i $d$ są liczone od nowa na 12 ostatnich ujawnionych paczkach (na początku
 na tylu, ile jest), z $q$ policzonym **z nowych wag**:
 
 $$\min_{a,\,d}\ \sum_i \text{LogLoss}_i + 0{,}5\left((a - 1)^2 + d^2\right), \qquad
@@ -178,9 +185,22 @@ wag. Obie działają od następnej paczki.
 
 **Gdzie to jest.** `PlattCorrection` i `fit_platt` w `correction.py`, okno w `config/default.toml` (sekcja `[fusion]`).
 Testy w `tests/test_correction.py` sprawdzają ręczny przykład, zerowy gradient w znalezionym punkcie, dane, które
-nie wymagają korekty, i zgodność nachylenia z pochodną liczbową.
+nie wymagają korekty, zgodność nachylenia z pochodną liczbową oraz to, że z 20 paczek liczy się dokładnie 12 ostatnich.
 
-**Wynik.** Korekta jest konieczna przy zmianie udziału klas, ale w pozostałych scenariuszach lekko zwiększa błąd
+**Dlaczego okno ma 12 paczek, a nie 8.** Pierwsza wersja miała okno 8 paczek. Zmianę trzeba opisać uczciwie:
+
+- Wprowadzono ją **po zobaczeniu wyników** z oknem 8, w których korekta pogorszyła stały krok w siedmiu z ośmiu
+  scenariuszy. Nie jest to więc ustawienie wybrane z góry.
+- Wybrano ją w próbie poza tym repozytorium, na osobnych ziarnach: warianty porównano na ziarnach 200-205, a sprawdzono
+  na 300-315. Okno 12 dodano do tego sprawdzenia dopiero po zobaczeniu wyników dla okien 8 i 16.
+- Ziarna testowe 5000-5099 nie były przy tym użyte.
+- Zmiana ma koszt: korekta wolniej reaguje na zmianę udziału klas, bo dłużej pamięta stare dane.
+- Promotorka jeszcze jej nie potwierdziła.
+
+Siła przyciągania 0,5 została bez zmian i nie jest strojona. Porównanie obu okien jest w części
+[Okno korekty: 8 i 12 paczek](#okno-korekty-8-i-12-paczek).
+
+**Wynik.** Korekta jest konieczna przy zmianie udziału klas, ale w pozostałych scenariuszach nadal lekko zwiększa błąd
 stałego kroku. Liczby są w części [Co daje korekta](#co-daje-korekta).
 
 ## Wartości startowe
@@ -194,8 +214,9 @@ wartości strojonych parametrów są w [siatkach](#siatki-po-12-ustawień).
 | okno dowodów | 1 paczka (do wyboru 1, 2 lub 4) | tak |
 | $b$ | 1 | nie |
 | kroki $\varepsilon_m$ | 2, 5, 15, 50% | nie |
+| zapominanie w piątym źródle (DMA) | 0,9 | nie |
 | zapominanie w propozycji | 0,95 | nie |
-| okno propozycji / D / korekty | 2 / 4 / 8 paczek | nie |
+| okno propozycji / D / korekty | 2 / 4 / 12 paczek | nie |
 
 ## Różnice względem pierwszej koncepcji
 
@@ -625,7 +646,8 @@ Wszystkie metody poza ostatnią przechodzą przez tę samą pętlę z tą samą 
 model pozostaje ten sam, wagi dobrane raz są lepsze.**
 
 Oceniane są paczki 120-199, a paczki 80-119 to rozgrzewka. Błąd to średnia nadwyżka błędu prognozy końcowej,
-uśredniona po ziarnach i pomnożona przez 1000.
+uśredniona po ziarnach i pomnożona przez 1000. Liczby dotyczą okna korekty 12 paczek, poza
+[porównaniem z oknem 8](#okno-korekty-8-i-12-paczek).
 
 **Uwaga.** Ustawienie stałego kroku wybrano na tych samych przebiegach, na których podajemy jego błąd, więc ten błąd
 jest lekko zaniżony. Uczciwe porównanie da dopiero test na ziarnach 5000-5099.
@@ -643,15 +665,16 @@ siatki:
 
 | Okno | Krok 5% | Krok 10% | Krok 20% | Krok 50% |
 |---|---|---|---|---|
-| 2 | 3,32 | **3,18** | 3,34 | 3,92 |
-| 4 | 3,38 | 3,18 | 3,25 | 3,54 |
-| 8 | 3,50 | 3,24 | 3,19 | 3,26 |
+| 2 | 3,22 | **3,08** | 3,24 | 3,81 |
+| 4 | 3,27 | 3,08 | 3,14 | 3,43 |
+| 8 | 3,40 | 3,14 | 3,08 | 3,15 |
 
 Przy dłuższym oknie najlepszy jest dłuższy krok, a najlepsze ustawienia każdego okna różnią się o mniej niż 0,01.
-Brzeg siatki ma więc tu małe znaczenie. Siatki nie rozszerzaliśmy.
+Brzeg siatki ma więc tu małe znaczenie. Siatki nie rozszerzaliśmy. Wszystkie trzy wybory są takie same jak przy oknie
+korekty 8.
 
 **Margines $\delta$ (tymczasowy):** 2% średniego zysku stałego kroku względem równych wag, czyli
-$0{,}02 \cdot (7{,}76 - 3{,}18) / 1000 \approx 0{,}000092$.
+$0{,}02 \cdot (7{,}65 - 3{,}08) / 1000 \approx 0{,}0000915$. Przy oknie korekty 8 było to 0,0000916.
 
 #### Wyniki z korektą
 
@@ -659,16 +682,16 @@ Błąd w paczkach 120-199:
 
 | Scenariusz | LR | RF | XGB | MLP | Równe wagi | Stałe zoptymalizowane wagi | Stały krok | Udział klasy 1 |
 |---|---|---|---|---|---|---|---|---|
-| `no_drift` | 26,52 | 14,63 | 9,39 | **2,67** | 7,27 | 2,74 | 3,05 | 82,78 |
-| `unused_feature` | 26,52 | 14,63 | 9,39 | **2,67** | 7,27 | 2,74 | 3,05 | 82,78 |
-| `data_drift` | 23,60 | 14,44 | 10,14 | **2,85** | 7,02 | 2,90 | 3,25 | 94,69 |
-| `concept_sudden` | 10,72 | 16,85 | 17,11 | 12,91 | 10,00 | 12,65 | **3,07** | 73,75 |
-| `concept_gradual` | 12,89 | 15,39 | 14,58 | 9,86 | 8,44 | 9,68 | **2,52** | 74,63 |
-| `both` | 10,66 | 15,21 | 15,21 | 9,52 | 8,56 | 9,50 | **2,85** | 89,49 |
-| `class_share` | 22,56 | 13,82 | 9,86 | **4,53** | 8,19 | 4,59 | 4,96 | 100,15 |
-| `concept_partial` | 14,16 | 12,71 | 10,65 | 5,12 | 5,32 | 5,01 | **2,71** | 75,64 |
-| **średnia z 8** | 18,45 | 14,71 | 12,04 | 6,27 | 7,76 | 6,23 | **3,18** | 84,24 |
-| średnia bez `concept_partial` | 19,07 | 15,00 | 12,24 | 6,43 | 8,11 | 6,40 | **3,25** | 85,47 |
+| `no_drift` | 26,30 | 14,42 | 9,18 | **2,48** | 7,08 | 2,55 | 2,86 | 82,78 |
+| `unused_feature` | 26,30 | 14,42 | 9,18 | **2,48** | 7,08 | 2,55 | 2,86 | 82,78 |
+| `data_drift` | 23,36 | 14,24 | 9,90 | **2,64** | 6,81 | 2,68 | 3,03 | 94,69 |
+| `concept_sudden` | 10,49 | 16,62 | 16,90 | 12,72 | 9,79 | 12,46 | **2,86** | 73,75 |
+| `concept_gradual` | 12,68 | 15,17 | 14,37 | 9,66 | 8,23 | 9,48 | **2,32** | 74,63 |
+| `both` | 10,45 | 15,11 | 15,13 | 9,41 | 8,40 | 9,38 | **2,67** | 89,49 |
+| `class_share` | 23,15 | 14,43 | 10,44 | **5,08** | 8,75 | 5,14 | 5,53 | 100,15 |
+| `concept_partial` | 13,94 | 12,49 | 10,43 | 4,93 | 5,11 | 4,82 | **2,50** | 75,64 |
+| **średnia z 8** | 18,33 | 14,61 | 11,94 | 6,17 | 7,65 | 6,13 | **3,08** | 84,24 |
+| średnia bez `concept_partial` | 18,96 | 14,92 | 12,16 | 6,35 | 8,02 | 6,32 | **3,16** | 85,47 |
 
 Prognoza z udziału klasy 1 nie używa korekty.
 
@@ -677,87 +700,112 @@ wiersze są tylko do porównania. W `concept_gradual` jest to cały okres przej�
 
 | Scenariusz | LR | RF | XGB | MLP | Równe wagi | Stałe zoptymalizowane wagi | Stały krok | Udział klasy 1 |
 |---|---|---|---|---|---|---|---|---|
-| `no_drift` | 26,38 | 14,65 | 9,29 | **2,50** | 7,16 | 2,58 | 2,74 | 82,44 |
-| `unused_feature` | 26,38 | 14,65 | 9,29 | **2,50** | 7,16 | 2,58 | 2,74 | 82,44 |
-| `data_drift` | 21,58 | 14,31 | 10,53 | **2,75** | 6,74 | 2,80 | 3,16 | 108,84 |
-| `concept_sudden` | **1,08** | 18,34 | 21,79 | 19,06 | 11,60 | 18,58 | 5,58 | 67,57 |
-| `concept_gradual` | 9,82 | 12,52 | 11,72 | 6,88 | 5,38 | 6,70 | **2,92** | 71,06 |
-| `both` | **1,09** | 15,90 | 19,12 | 13,71 | 9,34 | 13,63 | 4,85 | 101,35 |
-| `class_share` | 26,09 | 18,88 | 15,71 | **10,89** | 14,10 | 10,93 | 11,35 | 122,86 |
-| `concept_partial` | 6,49 | 11,60 | 11,29 | 6,46 | 4,02 | 6,23 | **2,78** | 70,68 |
+| `no_drift` | 26,22 | 14,52 | 9,12 | **2,37** | 7,02 | 2,46 | 2,62 | 82,44 |
+| `unused_feature` | 26,22 | 14,52 | 9,12 | **2,37** | 7,02 | 2,46 | 2,62 | 82,44 |
+| `data_drift` | 21,34 | 14,23 | 10,33 | **2,58** | 6,55 | 2,62 | 2,98 | 108,84 |
+| `concept_sudden` | **0,84** | 18,20 | 21,72 | 19,10 | 11,51 | 18,61 | 5,43 | 67,57 |
+| `concept_gradual` | 9,64 | 12,38 | 11,59 | 6,85 | 5,27 | 6,67 | **2,78** | 71,06 |
+| `both` | **0,86** | 16,16 | 19,53 | 13,91 | 9,34 | 13,81 | 4,75 | 101,35 |
+| `class_share` | 29,25 | 22,10 | 18,79 | **13,73** | 17,04 | 13,79 | 14,23 | 122,86 |
+| `concept_partial` | 6,26 | 11,41 | 11,10 | 6,34 | 3,85 | 6,11 | **2,59** | 70,68 |
 
 **Ruch wag**, czyli suma długości L2 zmian wag między kolejnymi paczkami 120-199, wynosi 0 dla wszystkich metod
 o stałych wagach. Dla stałego kroku:
 
 | `no_drift` | `unused_feature` | `data_drift` | `concept_sudden` | `concept_gradual` | `both` | `class_share` | `concept_partial` |
 |---|---|---|---|---|---|---|---|
-| 4,25 | 4,25 | 4,32 | 4,69 | 4,65 | 4,69 | 4,91 | 5,13 |
+| 4,26 | 4,26 | 4,34 | 4,69 | 4,66 | 4,69 | 4,91 | 5,14 |
 
-Wagi poruszają się prawie tak samo mocno bez zmiany danych (4,25) jak przy nagłej zmianie relacji (4,69). W `no_drift`
+Wagi poruszają się prawie tak samo mocno bez zmiany danych (4,26) jak przy nagłej zmianie relacji (4,69). W `no_drift`
 cały ten ruch to reakcja na przypadkowe wahania. To jest problem, który ma rozwiązać bramka.
 
 #### Odpowiedzi
 
 - **Czy zmienianie wag jest lepsze od równych wag?** Tak, w każdym z ośmiu scenariuszy i w 10 z 10 ziaren. Średni błąd
-  spada z 7,76 do 3,18. To jednak łatwy przeciwnik, bo równe wagi przegrywają też z samym MLP i ze stałymi
+  spada z 7,65 do 3,08. To jednak łatwy przeciwnik, bo równe wagi przegrywają też z samym MLP i ze stałymi
   zoptymalizowanymi wagami.
-- **Czy jest lepsze od wag dobranych raz i od najlepszego modelu?** Średnio tak, w 10 z 10 ziaren: 3,18 wobec 6,23 dla
-  stałych zoptymalizowanych wag, 6,27 dla MLP i 5,99, gdy w każdym scenariuszu z góry znamy najlepszy model.
+- **Czy jest lepsze od wag dobranych raz i od najlepszego modelu?** Średnio tak, w 10 z 10 ziaren: 3,08 wobec 6,13 dla
+  stałych zoptymalizowanych wag, 6,17 dla MLP i 5,89, gdy w każdym scenariuszu z góry znamy najlepszy model.
   Cała przewaga pochodzi z czterech scenariuszy, w których zmienia się relacja: `concept_sudden`, `concept_gradual`,
   `both` i `concept_partial`.
 - **W czterech pozostałych scenariuszach stały krok przegrywa** z MLP w 10 z 10 ziaren, a ze stałymi zoptymalizowanymi
-  wagami w co najmniej 9 z 10. Jego błąd jest tam większy o 8-14%. To koszt poruszania wagami bez potrzeby.
+  wagami w co najmniej 9 z 10. Jego błąd jest tam większy o 8-15%. To koszt poruszania wagami bez potrzeby.
+
+#### Okno korekty: 8 i 12 paczek
+
+Średni błąd w paczkach 120-199, z oknem 8 (poprzednie wyniki) i 12 (obecne). Ustawienie stałego kroku jest w obu
+przypadkach to samo:
+
+| Scenariusz | Równe wagi, 8 | Równe wagi, 12 | Stałe zoptymalizowane wagi, 8 | Stałe zoptymalizowane wagi, 12 | Stały krok, 8 | Stały krok, 12 | Stały krok bez korekty |
+|---|---|---|---|---|---|---|---|
+| `no_drift` | 7,27 | 7,08 | 2,74 | 2,55 | 3,05 | 2,86 | 2,54 |
+| `unused_feature` | 7,27 | 7,08 | 2,74 | 2,55 | 3,05 | 2,86 | 2,54 |
+| `data_drift` | 7,02 | 6,81 | 2,90 | 2,68 | 3,25 | 3,03 | 2,68 |
+| `concept_sudden` | 10,00 | 9,79 | 12,65 | 12,46 | 3,07 | 2,86 | 2,83 |
+| `concept_gradual` | 8,44 | 8,23 | 9,68 | 9,48 | 2,52 | 2,32 | 2,20 |
+| `both` | 8,56 | 8,40 | 9,50 | 9,38 | 2,85 | 2,67 | 2,62 |
+| `class_share` | 8,19 | 8,75 | 4,59 | 5,14 | 4,96 | 5,53 | 34,89 |
+| `concept_partial` | 5,32 | 5,11 | 5,02 | 4,82 | 2,71 | 2,50 | 2,38 |
+| **średnia z 8** | 7,76 | 7,65 | 6,23 | 6,13 | 3,18 | 3,08 | 6,59 |
+| średnia bez `class_share` | 7,70 | 7,50 | 6,46 | 6,28 | 2,93 | 2,73 | 2,54 |
+
+- **Zysk:** w siedmiu scenariuszach poza `class_share` błąd stałego kroku spada średnio z 2,93 do 2,73. Korekta nadal
+  jest tam gorsza niż jej brak (2,54), ale strata zmalała mniej więcej o połowę.
+- **Koszt:** w `class_share` błąd stałego kroku rośnie z 4,96 do 5,53, a w 20 paczkach po zmianie z 11,35 do 14,23.
+  Okno dłużej zawiera etykiety sprzed zmiany, więc korekta reaguje wolniej.
+- **Razem** średni błąd stałego kroku spada z 3,18 do 3,08, czyli o około 3%. Do zmiany okna skłoniły nas wyniki
+  z oknem 8 na tych właśnie ziarnach, więc ta tabela nie jest niezależnym potwierdzeniem.
 
 #### Co daje korekta
 
 | Scenariusz | Równe wagi bez korekty | Równe wagi z korektą | Stały krok bez korekty | Stały krok z korektą | Stały krok, wagi nie widzą korekty |
 |---|---|---|---|---|---|
-| `no_drift` | 7,24 | 7,27 | 2,54 | 3,05 | 2,90 |
-| `unused_feature` | 7,24 | 7,27 | 2,54 | 3,05 | 2,90 |
-| `data_drift` | 6,97 | 7,02 | 2,68 | 3,25 | 3,11 |
-| `concept_sudden` | 9,60 | 10,00 | 2,83 | 3,07 | 3,11 |
-| `concept_gradual` | 8,06 | 8,44 | 2,20 | 2,52 | 2,52 |
-| `both` | 8,65 | 8,56 | 2,62 | 2,85 | 2,84 |
-| `class_share` | 39,54 | 8,19 | 34,89 | 4,96 | 4,77 |
-| `concept_partial` | 4,91 | 5,32 | 2,38 | 2,71 | 2,69 |
-| **średnia z 8** | 11,53 | 7,76 | 6,59 | 3,18 | 3,10 |
-| średnia bez `concept_partial` | 12,47 | 8,11 | 7,19 | 3,25 | 3,16 |
-| średnia bez `class_share` | 7,52 | 7,70 | 2,54 | 2,93 | 2,87 |
+| `no_drift` | 7,24 | 7,08 | 2,54 | 2,86 | 2,71 |
+| `unused_feature` | 7,24 | 7,08 | 2,54 | 2,86 | 2,71 |
+| `data_drift` | 6,97 | 6,81 | 2,68 | 3,03 | 2,89 |
+| `concept_sudden` | 9,60 | 9,79 | 2,83 | 2,86 | 2,91 |
+| `concept_gradual` | 8,06 | 8,23 | 2,20 | 2,32 | 2,33 |
+| `both` | 8,65 | 8,40 | 2,62 | 2,67 | 2,68 |
+| `class_share` | 39,54 | 8,75 | 34,89 | 5,53 | 5,32 |
+| `concept_partial` | 4,91 | 5,11 | 2,38 | 2,50 | 2,49 |
+| **średnia z 8** | 11,53 | 7,65 | 6,59 | 3,08 | 3,00 |
+| średnia bez `concept_partial` | 12,47 | 8,02 | 7,19 | 3,16 | 3,08 |
+| średnia bez `class_share` | 7,53 | 7,50 | 2,54 | 2,73 | 2,67 |
 
 Pozostałe dwie miary dla tych samych wersji. „Po” to błąd w paczkach 150-169, „ruch” to ruch wag:
 
 | Scenariusz | Równe wagi bez korekty, po | Stały krok bez korekty, po | Stały krok bez korekty, ruch | Wagi nie widzą korekty, po | Wagi nie widzą korekty, ruch |
 |---|---|---|---|---|---|
-| `no_drift` | 7,24 | 2,43 | 3,97 | 2,62 | 3,97 |
-| `unused_feature` | 7,24 | 2,43 | 3,97 | 2,62 | 3,97 |
-| `data_drift` | 6,77 | 2,76 | 4,12 | 3,02 | 4,12 |
-| `concept_sudden` | 11,09 | 5,52 | 4,83 | 5,89 | 4,83 |
-| `concept_gradual` | 4,91 | 2,57 | 4,71 | 3,07 | 4,71 |
-| `both` | 9,48 | 4,82 | 4,61 | 5,10 | 4,61 |
-| `class_share` | 59,08 | 54,22 | 4,01 | 11,10 | 4,01 |
-| `concept_partial` | 3,53 | 2,62 | 5,33 | 2,94 | 5,33 |
+| `no_drift` | 7,24 | 2,43 | 3,97 | 2,50 | 3,97 |
+| `unused_feature` | 7,24 | 2,43 | 3,97 | 2,50 | 3,97 |
+| `data_drift` | 6,78 | 2,76 | 4,12 | 2,84 | 4,12 |
+| `concept_sudden` | 11,09 | 5,52 | 4,83 | 5,78 | 4,83 |
+| `concept_gradual` | 4,91 | 2,57 | 4,71 | 2,98 | 4,71 |
+| `both` | 9,48 | 4,82 | 4,61 | 5,07 | 4,61 |
+| `class_share` | 59,08 | 54,22 | 4,01 | 13,96 | 4,01 |
+| `concept_partial` | 3,53 | 2,62 | 5,33 | 2,81 | 5,33 |
 
 - **W `class_share` korekta jest konieczna.** Wszystkie modele zawyżają tam prawdopodobieństwo, a wagi nie usuną
-  wspólnego błędu. Korekta zmniejsza błąd stałego kroku z 34,89 do 4,96, a równych wag z 39,54 do 8,19. Potrzebuje na
-  to około 8 paczek, bo tyle trwa zapełnienie jej okna nowymi danymi.
-- **W pozostałych siedmiu scenariuszach korekta szkodzi stałemu krokowi.** Błąd rośnie średnio z 2,54 do 2,93, czyli
-  o około 15%, a wersja z korektą jest lepsza tylko w 1 z 10 ziaren. Prawdopodobna przyczyna, której osobno nie
-  sprawdzaliśmy: $a$ i $d$ są szacowane z 400 obserwacji, więc same wnoszą losowy błąd, a tam niewiele jest do
-  poprawiania.
-- **Dobieranie wag z uwzględnieniem korekty średnio nie pomogło.** Wersja, która ją ignoruje, ma średni błąd 3,10
-  zamiast 3,18 i jest lepsza w 10 z 10 ziaren, choć różnica to tylko około 2,5%. Wynik zależy od sytuacji:
+  wspólnego błędu. Korekta zmniejsza błąd stałego kroku z 34,89 do 5,53, a równych wag z 39,54 do 8,75. Potrzebuje na
+  to około 12 paczek, bo tyle trwa zapełnienie jej okna nowymi danymi.
+- **W pozostałych siedmiu scenariuszach korekta nadal szkodzi stałemu krokowi**, choć mniej niż przy oknie 8. Błąd
+  rośnie średnio z 2,54 do 2,73, czyli o około 7%, a wersja z korektą jest lepsza tylko w 2 z 10 ziaren. Prawdopodobna
+  przyczyna: $a$ i $d$ są szacowane z 600 obserwacji, więc same wnoszą losowy błąd, a tam niewiele jest do poprawiania.
+  Pasuje do tego spadek kosztu po wydłużeniu okna.
+- **Dobieranie wag z uwzględnieniem korekty średnio nie pomogło.** Wersja, która ją ignoruje, ma średni błąd 3,00
+  zamiast 3,08 i jest lepsza w 10 z 10 ziaren, choć różnica to tylko około 2,4%. Wynik zależy od sytuacji:
   - gdy najlepszy model się nie zmienia (`no_drift`, `unused_feature`, `data_drift`, `class_share`), wersja widząca
     korektę przegrywa w każdym ziarnie,
-  - w `concept_sudden` wygrywa w 8 z 10 ziaren (3,07 wobec 3,11), a w trzech pozostałych scenariuszach ze zmianą
+  - w `concept_sudden` wygrywa w 8 z 10 ziaren (2,86 wobec 2,91), a w trzech pozostałych scenariuszach ze zmianą
     relacji obie wersje są prawie równe,
   - w 20 paczkach po zmianie relacji wersja widząca korektę ma mniejszy błąd we wszystkich czterech scenariuszach,
-    na przykład 5,58 wobec 5,89 w `concept_sudden`.
+    na przykład 5,43 wobec 5,78 w `concept_sudden`.
 - **Wniosek nie zależy od strojenia.** Każda wersja ma tu to samo ustawienie (okno 2, krok 10%). Przy własnym
-  najlepszym ustawieniu wersja ignorująca korektę też ma 3,10, a wersja bez korekty 6,58.
+  najlepszym ustawieniu wersja ignorująca korektę też ma 3,00, a wersja bez korekty 6,58.
 
 **Parametry korekty.** $a \le 0$ nie zdarzyło się ani razu w 76 800 dopasowaniach (osiem metod z korektą, osiem
-scenariuszy, dziesięć ziaren, 120 dopasowań w przebiegu). $a$ mieściło się między 0,38 a 1,68, a $d$ między -1,86
-a 0,80. Najniższe $d$ pochodzi z `class_share`. Sama zmiana udziału klas z 0,5 na 0,2 wymagałaby przesunięcia
+scenariuszy, dziesięć ziaren, 120 dopasowań w przebiegu). $a$ mieściło się między 0,43 a 1,62, a $d$ między -1,73
+a 0,74. Najniższe $d$ pochodzi z `class_share`. Sama zmiana udziału klas z 0,5 na 0,2 wymagałaby przesunięcia
 o $\ln(0{,}2 / 0{,}8) \approx -1{,}39$.
 
 **Co z tego nie wynika.** Zmiany w danych syntetycznych są silne i nagłe, a jeden model (MLP) jest przed zmianą wyraźnie
@@ -851,7 +899,7 @@ $\delta$ to 2% średniego zysku, jaki najlepszy stały krok daje względem równ
 - dane syntetyczne: paczki 120-199 ziaren rozwojowych,
 - dane rzeczywiste: ostatnie dwie trzecie okresu strojenia.
 
-Dla danych syntetycznych $\delta \approx 0{,}000092$. To wartość **tymczasowa**, policzona z nadwyżki błędu. Różnica
+Dla danych syntetycznych $\delta \approx 0{,}0000915$. To wartość **tymczasowa**, policzona z nadwyżki błędu. Różnica
 nadwyżek dwóch metod ma tę samą wartość oczekiwaną co różnica ich Brier Score, bo losowość etykiet dodaje do obu
 tyle samo.
 
@@ -897,8 +945,8 @@ kilka stałych kroków z tymi samymi stałymi ustawieniami.
    bramki.
 6. **Czy wagi mają widzieć korektę.** Na ziarnach rozwojowych wersja, która ją ignoruje, miała minimalnie mniejszy
    średni błąd, ale tuż po zmianie relacji była gorsza. Wzór w części szybkiej nadal zakłada, że błędy widzą korektę. To decyzja do rozmowy z promotorką.
-7. **Koszt korekty.** Poza `class_share` korekta zwiększa błąd stałego kroku. Do ustalenia, czy zostawić okno 8 paczek
-   i siłę przyciągania 0,5.
+7. **Koszt korekty.** Poza `class_share` korekta zwiększa błąd stałego kroku, także po wydłużeniu okna z 8 do 12 paczek.
+   Zmiana okna czeka na potwierdzenie promotorki. Koncepcja pracy podaje jeszcze okno 8 paczek.
 
 ## Źródła
 

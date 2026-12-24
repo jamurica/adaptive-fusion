@@ -114,7 +114,7 @@ i pięć tabel CSV:
 ```
 
 Polecenie wybiera ustawienie stałego kroku z 12 możliwych i porównuje go z punktami odniesienia w ośmiu scenariuszach
-na dziesięciu ziarnach rozwojowych. Na komputerze z 12 wątkami trwa około 3,5 minuty. W `results/fusion/` zapisuje osiem
+na dziesięciu ziarnach rozwojowych. Na komputerze z 12 wątkami trwa około 3 minuty. W `results/fusion/` zapisuje osiem
 wykresów (błąd i wagi w kolejnych paczkach) i pięć tabel CSV:
 
 | Plik | Zawartość |
