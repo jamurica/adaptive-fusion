@@ -7,7 +7,8 @@ pracy (dokument poza repozytorium).
 Gotowe są rama do oceny metod (patrz [README](../README.md)), generator
 [danych syntetycznych](#dane-syntetyczne), [modele bazowe](#modele-bazowe-i-podział-w-czasie),
 [korekta kalibracji](#4-korekta-kalibracji), [stały krok i proste punkty
-odniesienia](#stały-krok-i-punkty-odniesienia) oraz [pięć metod porównawczych](#metody-porównawcze). Autorska część
+odniesienia](#stały-krok-i-punkty-odniesienia) oraz [pięć metod porównawczych](#metody-porównawcze). Pierwszy zbiór
+rzeczywisty, Elec2, i wyniki na jego okresie strojenia opisuje [osobny dokument](ELEC2.md). Autorska część
 algorytmu, czyli sygnały, propozycja z kilku kroków i bramka, nie jest jeszcze zaimplementowana ani sprawdzona
 eksperymentalnie.
 
@@ -892,7 +893,7 @@ $$\text{flat}_\alpha(\pi)_j = \frac{\pi_j^\alpha}{\sum_m \pi_m^\alpha}, \qquad
 \ln f_j = \sum_i \big(y_i \ln p_{ij} + (1 - y_i) \ln(1 - p_{ij})\big), \qquad
 \pi_j \propto \text{flat}_\alpha(\pi_{prev})_j\, f_j$$
 
-Potem do każdej wagi jest dodawane $0{,}001 / M$ i wagi są znów dzielone przez sumę. Dzięki temu żaden model nie znika
+Potem, już po aktualizacji, do każdej wagi jest dodawane $0{,}001 / M$ i wagi są znów dzielone przez sumę. Dzięki temu żaden model nie znika
 na stałe. Wagi na następną paczkę to $\text{flat}_\alpha(\pi)$.
 
 - **Wersja stała:** $\alpha = g$.
@@ -914,6 +915,11 @@ same uczą się w czasie, a ich parametry mają osobne zapominanie. Nasze modele
 warstwa wag. Wybór między zapominaniem a jego brakiem pochodzi z pracy McCormicka i in. Aktualizacja obejmuje u nas całą
 paczkę, a nie jedną obserwację. **DMA celowo nie widzi korekty**, gdy liczy wagi.
 
+- **Miejsce dodawanej stałej.** U nas $0{,}001 / M$ jest dodawane po aktualizacji. Raftery i in. (2010, równanie 17) dodają
+  swoją stałą w kroku spłaszczania, czyli przed aktualizacją.
+- **Prostsza wiarygodność.** $f_j$ to zwykłe prawdopodobieństwo etykiet według zamrożonego modelu. To druga
+  uproszczona część tej adaptacji, obok zamrożonych modeli.
+
 ### QP-Bayes dla dwóch klas
 
 **Intuicja.** Metoda pamięta nie tylko najlepsze wagi, lecz także to, jak bardzo jest ich pewna. Gdy jest pewna, nowa
@@ -931,7 +937,10 @@ $$w = \arg\min_{w \ge 0,\ \sum w_j = 1}\ (w - \mu_{new})^\top H\, (w - \mu_{new}
 
 - $Aw - b$ to dokładnie te same błędy widzące korektę co w [stałym kroku](#stały-krok-wzory).
 - $r$ mówi, jak szybko mogą się zmieniać najlepsze wagi. $s_0$ to niepewność na starcie.
-- Liczba $5{,}6 = 2 \cdot 2{,}8$ ustala, ile waży jedna obserwacja. Jest stała i nie jest strojona.
+- Liczba $5{,}6 = 2 \cdot 2{,}8$ ustala, ile waży jedna obserwacja. Jest stała i nie jest strojona. **Wartość 2,8 to wybór
+  autora pracy.** Han i in. nie podają wartości $\lambda$ ani $R$. Liczba 2,8 ustala samą skalę tylko wtedy, gdy $r$ i $s_0$
+  skaluje się razem z nią: przy dwa razy większej wadze obserwacji i dwa razy mniejszych $r$ i $s_0$ wagi modeli są
+  identyczne. Nasza siatka $r$ i $s_0$ jest stała, więc 2,8 wpływa też na to, jakie tempa zmian w ogóle sprawdzamy.
 - $\mu$ może wyjść poza dozwolone wagi. Rzutowane są tylko wagi używane do prognozy.
 
 Siatka: $r$ = 0,0001; 0,0003; 0,001; 0,003; 0,01; 0,03 i $s_0$ = 0,01; 0,1.
@@ -947,6 +956,9 @@ wszystkie wcześniejsze paczki i dla każdego kierunku ma inną pewność.
 **Różnice względem oryginału.** Han i in. (2026) łączą prognozy rozkładów, oceniane miarą CRPS. Wersja dla dwóch klas jest
 **wyprowadzeniem autora pracy**: dla etykiety 0 lub 1 CRPS prognozy $p$ to $(p - y)^2$, czyli Brier Score. Widzenie korekty
 też jest naszym dodatkiem.
+
+- **Najbliższa oryginałowi jest wersja, której wagi nie widzą korekty.**
+- **Wersja widząca korektę, czyli ze styczną, to własna modyfikacja autora pracy.**
 
 ### BOA z zapominaniem
 
@@ -1032,6 +1044,26 @@ $s_0$ i stały udział mają w siatce tylko dwie wartości, więc każda z nich 
 zależy: przy wybranej wartości drugiego parametru druga możliwość zmienia średni błąd najwyżej o 0,001. Siatek nie
 rozszerzaliśmy.
 
+#### Ustawienia najspokojniejsze
+
+[Zasada](#wybór-ustawień-do-porównań) została przyjęta później, po obejrzeniu wyników z tej części. Ruch wag był zapisany
+dla każdego ustawienia, więc obliczeń nie trzeba było powtarzać. $\delta \approx 0{,}0000915$, a błędy są pomnożone przez 1000:
+
+| Metoda | Wybór | Ustawienie | Średni błąd | Tuż po zmianie relacji | Ruch wag, średnio | Ruch wag, `no_drift` |
+|---|---|---|---|---|---|---|
+| stały krok | najdokładniejsze | okno 2, krok 10% | 3,08 | 3,89 | 4,62 | 4,26 |
+| | najspokojniejsze | okno 8, krok 10% | 3,14 | 5,48 | 1,95 | 1,54 |
+| DMA | najdokładniejsze | zapominanie 0,9, stałe | 2,96 | 4,16 | 4,27 | 2,80 |
+| | najspokojniejsze | zapominanie 0,99, przełączane | 3,01 | 4,68 | 2,13 | 0,49 |
+| QP-Bayes | najdokładniejsze | $r$ = 0,01, $s_0$ = 0,1 | 2,97 | 3,68 | 6,91 | 6,57 |
+| | najspokojniejsze | $r$ = 0,003, $s_0$ = 0,1 | 3,01 | 4,92 | 4,13 | 3,78 |
+| QP-Bayes, wagi nie widzą korekty | oba | $r$ = 0,01, $s_0$ = 0,1 | 2,93 | 4,13 | 6,18 | 5,51 |
+| BOA | najdokładniejsze | zapominanie 0,05, stały udział 0,02 | 3,01 | 4,68 | 3,49 | 2,62 |
+| | najspokojniejsze | zapominanie 0,05, stały udział 0 | 3,01 | 4,86 | 3,37 | 2,44 |
+
+Spokój kosztuje tuż po zmianie: najspokojniejszy stały krok ma tam błąd 5,48 zamiast 3,89. Tabelę zapisuje `elec2_check`
+w `results/elec2/synthetic_settings.csv`.
+
 #### Wyniki
 
 „Tuż po zmianie” to błąd w paczkach 150-169. Kolumna o relacji to średnia z `concept_sudden`, `concept_gradual`, `both`
@@ -1107,11 +1139,14 @@ Błąd w każdym scenariuszu:
 - **Stały krok to za słaby punkt odniesienia.** Żeby pokazać, że bramka jest potrzebna, trzeba ją porównać także z DMA,
   QP-Bayes i BOA.
 - **Same spokojne wagi nie wystarczą.** BOA już teraz ma ruch wag mniejszy o 24% niż wybrany stały krok i nie ma większego
-  średniego błędu. Spełnia więc na tych ziarnach dwa pierwsze [warunki hipotezy](#warunki-hipotezy-i-margines-delta) bez
-  żadnej bramki. Trzeciego nie sprawdzaliśmy.
+  średniego błędu. Spełniałaby więc na tych ziarnach warunki błędu i stabilności bez żadnej bramki, gdyby stabilność
+  porównywać z najdokładniejszym stałym krokiem.
+- **Dlatego stabilność porównujemy teraz z ustawieniem najspokojniejszym.** Najspokojniejszy stały krok ma ruch wag 1,95,
+  więc próg to 1,56. Żadna z metod zmieniających wagi z powyższej tabeli go nie osiąga.
 - **Stały krok też może być spokojniejszy.** Z oknem 4 i krokiem 10% ma prawie taki sam błąd (różnica 0,001), a ruch wag
   3,05 zamiast 4,62. Płaci za to tuż po zmianie relacji: 4,41 zamiast 3,89. Warunek stabilności zależy więc mocno od tego,
-  które z dwóch prawie równych ustawień uznamy za najlepszy stały krok.
+  które z dwóch prawie równych ustawień uznamy za najlepszy stały krok. To drugi powód przyjęcia
+  [nowej zasady](#wybór-ustawień-do-porównań).
 - **W spokojnych okresach zmienianie wag nadal nie daje zysku.** W `no_drift` najlepszy jest sam MLP (2,48). DMA ma 2,53,
   prawie tyle samo co stałe zoptymalizowane wagi (2,55), a stały krok 2,86.
 
@@ -1162,7 +1197,8 @@ zablokować adaptację.
 
 ## Zasady strojenia
 
-**Status: na danych syntetycznych wykonane dla stałego kroku i metod porównawczych, reszta zaplanowana.** To wartości
+**Status: wykonane dla stałego kroku i metod porównawczych na danych syntetycznych i na okresie strojenia Elec2, reszta
+zaplanowana.** To wartości
 startowe i zasady wybrane przez autora pracy przed właściwymi eksperymentami. **Nie pochodzą z literatury.** Paczki są
 numerowane w pełnych danych.
 
@@ -1182,24 +1218,57 @@ głównie szybki start, a nie dobrą reakcję na zmianę.
 - Ustawienia są oceniane na pozostałych dwóch trzecich.
 - Dla sprawdzenia test jest powtarzany z ustawieniem wybranym na danych syntetycznych. Podajemy oba wyniki,
   a wniosek jest mocny tylko wtedy, gdy są zgodne.
+- Prawdziwe $p$ nie jest znane, więc błędem jest Brier Score prognozy po korekcie.
+- Metody uczone raz (stałe zoptymalizowane wagi i stacking) uczą się w okresie strojenia tylko na rozgrzewce. Inaczej byłyby
+  oceniane na danych, które już widziały.
+- Ustawienia modeli bazowych są wybierane po Log Loss na ostatniej ćwiartce okresu uczenia.
+
+Podział i wyniki dla pierwszego zbioru są w dokumencie [Elec2](ELEC2.md).
+
+### Wybór ustawień do porównań
+
+**Status: zaimplementowane w `setting_choice.py` i stosowane od sprawdzenia Elec2. Promotorka jeszcze tej zasady nie
+potwierdziła.**
+
+Każda strojona metoda dostaje ustawienie **najdokładniejsze**, czyli o najmniejszym błędzie. Stały krok, DMA, obie wersje
+QP-Bayes i BOA dostają też ustawienie **najspokojniejsze**: o najmniejszym ruchu wag spośród tych, których błąd jest większy
+od najmniejszego błędu tej metody najwyżej o $\delta$. Może to być to samo ustawienie. Przy równym ruchu wag wygrywa mniejszy
+błąd, a potem wcześniejsze miejsce w siatce.
+
+- **Błąd** bramki porównujemy z najdokładniejszym ustawieniem metody odniesienia, a **stabilność wag** z jej ustawieniem
+  najspokojniejszym.
+- **Bramka** będzie miała jedno ustawienie: swoje najdokładniejsze.
+
+**Przykład.** Trzy ustawienia mają błędy 0,100, 0,101 i 0,103 oraz ruch wag 5, 3 i 1. Dla $\delta = 0{,}0015$ najdokładniejsze
+jest pierwsze, a najspokojniejsze drugie. Trzecie jest spokojniejsze, ale ma za duży błąd.
+
+**Skąd ta zasada.** Trzeba to opisać uczciwie: wybrano ją **po zobaczeniu wyników** porównania metod na ziarnach rozwojowych
+i po próbie poza tym repozytorium. Utrudnia ona bramce zadanie, bo wymaga mniejszego błędu i większego spokoju niż dwa różne
+ustawienia tej samej metody.
 
 ### Warunki hipotezy i margines $\delta$
 
-Koncepcja uznaje hipotezę za potwierdzoną, gdy spełnione są trzy warunki:
+Koncepcja uznaje hipotezę za potwierdzoną, gdy spełnione są trzy warunki. „Najlepszy stały krok” z koncepcji ma teraz dwa
+[ustawienia](#wybór-ustawień-do-porównań):
 
-1. **Błąd:** Brier Score nie jest gorszy niż przy najlepszym stałym kroku o więcej niż $\delta$.
-2. **Stabilność:** zmienność wag jest mniejsza o co najmniej 20% niż przy najlepszym stałym kroku.
+1. **Błąd:** Brier Score nie jest gorszy niż przy **najdokładniejszym** stałym kroku o więcej niż $\delta$.
+2. **Stabilność:** zmienność wag jest mniejsza o co najmniej 20% niż przy **najspokojniejszym** stałym kroku.
 3. **Adaptacja:** w 20 paczkach po znanej zmianie błąd jest mniejszy niż przy stałym kroku, który zmienia wagi
-   równie mocno jak bramka.
+   równie mocno jak bramka. Ten warunek się nie zmienił.
+
+**Hipotezę rozstrzyga tylko porównanie ze stałym krokiem.** Osobny wniosek, że sama bramka jest przydatna, wymaga spełnienia
+warunków 1 i 2 także względem **każdej** z metod DMA, QP-Bayes (w obu wersjach) i BOA. Błąd tuż po zmianie podajemy dla
+wszystkich metod.
 
 $\delta$ to 2% średniego zysku, jaki najlepszy stały krok daje względem równych wag z tą samą korektą:
 
 - dane syntetyczne: paczki 120-199 ziaren rozwojowych,
-- dane rzeczywiste: ostatnie dwie trzecie okresu strojenia.
+- dane rzeczywiste: ostatnie dwie trzecie okresu strojenia. Gdy stały krok nie daje zysku, $\delta$ to 0,3% Brier Score
+  równych wag.
 
 Dla danych syntetycznych $\delta \approx 0{,}0000915$. To wartość **tymczasowa**, policzona z nadwyżki błędu. Różnica
 nadwyżek dwóch metod ma tę samą wartość oczekiwaną co różnica ich Brier Score, bo losowość etykiet dodaje do obu
-tyle samo.
+tyle samo. Dla Elec2 $\delta \approx 0{,}000335$, również tymczasowo.
 
 **Warunek 3 ma własny stały krok.** Spośród ustawień stałego kroku, których ruch wag wynosi od 100 do 125% ruchu wag
 bramki, wybierane jest to o najniższym błędzie.
@@ -1225,7 +1294,7 @@ bramki, wybierane jest to o najniższym błędzie.
 | QP-Bayes, każda z dwóch wersji osobno | $r$: 0,0001; 0,0003; 0,001; 0,003; 0,01; 0,03 | $s_0$: 0,01 lub 0,1 |
 | BOA | zapominanie: 0; 0,01; 0,03; 0,05; 0,1; 0,2 | stały udział: 0 lub 0,02 |
 
-Każda metoda ma tyle samo ustawień, więc żadna nie zyskuje dzięki dłuższemu szukaniu. Propozycja wewnątrz bramki
+Dla bramki zostanie wybrane jedno ustawienie, najdokładniejsze. Każda metoda ma tyle samo ustawień, więc żadna nie zyskuje dzięki dłuższemu szukaniu. Propozycja wewnątrz bramki
 nie jest strojona: ma okno 2 paczek i zapominanie 0,95. Żeby pokazać wpływ samej bramki, w porównaniach podajemy też
 kilka stałych kroków z tymi samymi stałymi ustawieniami.
 
@@ -1250,18 +1319,22 @@ kilka stałych kroków z tymi samymi stałymi ustawieniami.
    średni błąd, ale tuż po zmianie relacji była gorsza. Tak wyszło i dla stałego kroku, i dla QP-Bayes. Wzór w części
    szybkiej nadal zakłada, że błędy widzą korektę. To decyzja do rozmowy z promotorką.
 7. **Koszt korekty.** Poza `class_share` korekta zwiększa błąd stałego kroku, także po wydłużeniu okna z 8 do 12 paczek.
+   Na okresie strojenia Elec2 jest odwrotnie: [korekta wyraźnie zmniejsza błąd](ELEC2.md#co-daje-korekta).
    Zmiana okna czeka na potwierdzenie promotorki. Koncepcja pracy podaje jeszcze okno 8 paczek.
-8. **Punkt odniesienia dla stabilności.** Dwa ustawienia stałego kroku mają prawie równy błąd, ale ruch wag 4,62 i 3,05.
-   Trzeba ustalić, które z nich obowiązuje w warunku 2. BOA spełnia na ziarnach rozwojowych warunki 1 i 2 bez bramki,
-   więc warto też ustalić, czy hipoteza ma mówić o porównaniu z najlepszą metodą z literatury, a nie tylko ze stałym
-   krokiem.
+8. **Punkt odniesienia dla stabilności.** Przyjęta jest [zasada dwóch ustawień](#wybór-ustawień-do-porównań). Czeka na
+   potwierdzenie promotorki.
+9. **Stabilność bez adaptacji.** Na okresie strojenia Elec2 sam MLP ma nie większy błąd niż stały krok i wcale nie porusza
+   wagami, więc spełnia warunki 1 i 2 bez bramki. Trzeba ustalić, jaki wniosek wolno wyciągnąć z danych rzeczywistych,
+   w których moment zmiany nie jest znany i nie da się sprawdzić warunku 3.
+10. **Cechy Elec2.** Listy cech nie potwierdziła jeszcze promotorka. Modele bazowe przegrywają z powtarzaniem poprzedniej
+    etykiety, prawdopodobnie dlatego, że poziom cen się obniżył.
 
 ## Źródła
 
 Opisy pochodzą z bibliografii koncepcji pracy. Dane nowych pozycji (Berrisch i Ziel, Raftery i in., Wintenberger)
-sprawdzono w rejestrze DOI. Dwóch prac nie przeczytano jeszcze w całości: opis metody Hana i in. pochodzi z notatek autora
-pracy, a stała 0,001 / M w DMA z późniejszego artykułu, który omawia metodę Raftery'ego i in. Przed pisaniem rozdziału
-trzeba je porównać z oryginałami.
+sprawdzono w rejestrze DOI. Uwagi o tym, czym nasze wersje DMA i QP-Bayes różnią się od prac Raftery'ego i in. oraz Hana
+i in., autor pracy sprawdził w tych artykułach poza tym repozytorium. Źródła dotyczące Elec2 są w
+[osobnym dokumencie](ELEC2.md#źródła).
 
 - Bernaciak, D., Griffin, J. E. (2024). A loss discounting framework for model averaging and selection
   in time series models. *International Journal of Forecasting*.
