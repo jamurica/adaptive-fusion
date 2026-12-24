@@ -6,6 +6,7 @@ Only the development seeds are used.
 
 import csv
 import os
+import sys
 import time
 import warnings
 from concurrent.futures import ProcessPoolExecutor
@@ -379,4 +380,7 @@ def main(
 
 
 if __name__ == "__main__":
+    # Output redirected to a file may use an encoding without some Polish letters. Such a letter is
+    # then replaced instead of stopping the program.
+    sys.stdout.reconfigure(errors="replace")
     main()
