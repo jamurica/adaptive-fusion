@@ -1,3 +1,4 @@
+import hashlib
 from dataclasses import fields, replace
 
 import numpy as np
@@ -32,12 +33,24 @@ SMALL = SyntheticSettings(
     gradual_batches=4,
     data_shift=1.5,
     concept_strength=0.5,
+    partial_strength=0.3,
     class_share_after=0.2,
 )
 FIRST = 500  # first changed row for SMALL
 # 100 000 rows before the change and 100 000 after it.
 LARGE = replace(SMALL, batch_size=1000, n_batches=200, change_batch=100, gradual_batches=40)
 LARGE_FIRST = 100_000
+
+# SHA-256 of X, y and p for SMALL and SEED, written down before concept_partial was added.
+FINGERPRINTS = {
+    "no_drift": "af5dbe10dfaf543f",
+    "unused_feature": "e49793193e8fec66",
+    "data_drift": "1ffdfcd3d92748f7",
+    "concept_sudden": "67dde8ab8da98666",
+    "concept_gradual": "4c14afa84a5d0a0b",
+    "both": "a88a666fae4d585e",
+    "class_share": "4b45c85c41b57bb9",
+}
 
 
 @pytest.fixture(scope="module")
@@ -70,6 +83,8 @@ def test_probabilities_match_hand_calculation():
     assert 0.5 * old + 0.5 * new == pytest.approx(0.8059, abs=5e-5)
     # 2 + log(0.2 / 0.8) = 0.6137
     assert class_share_probability(x, 0.2)[0] == pytest.approx(0.6488, abs=5e-5)
+    # Strength 0.3 leaves the factor 0.4, so s = 1 + 0 + 0.4 * 1 = 1.4.
+    assert new_probability(x, 0.3)[0] == pytest.approx(0.8022, abs=5e-5)
 
 
 def test_zero_strength_and_equal_share_leave_the_relation_unchanged():
@@ -129,6 +144,17 @@ def test_concept_scenarios_change_only_the_relation():
     np.testing.assert_array_equal(gradual.p[end:], new[end:])
 
 
+def test_partial_change_keeps_the_features_and_weakens_the_product():
+    base = generate("no_drift", SMALL, SEED)
+    partial = generate("concept_partial", SMALL, SEED)
+    x1, x2, x3, x4 = base.X[FIRST:, :4].T
+
+    np.testing.assert_array_equal(partial.X, base.X)
+    np.testing.assert_array_equal(partial.y[:FIRST], base.y[:FIRST])
+    np.testing.assert_array_equal(partial.p[:FIRST], base.p[:FIRST])
+    np.testing.assert_allclose(partial.p[FIRST:], sigmoid(x1 + x2 + 0.4 * x3 * x4))
+
+
 def test_unused_feature_changes_only_x5():
     base, data = generate("no_drift", SMALL, SEED), generate("unused_feature", SMALL, SEED)
 
@@ -151,6 +177,15 @@ def test_both_joins_the_data_drift_with_the_sudden_concept_change():
 
     np.testing.assert_array_equal(both.X, drift.X)
     np.testing.assert_array_equal(both.p[FIRST:], new_probability(drift.X, 0.5)[FIRST:])
+
+
+@pytest.mark.parametrize("scenario", FINGERPRINTS)
+def test_earlier_scenarios_have_not_changed(scenario):
+    data = generate(scenario, SMALL, SEED)
+    # Rounding allows for a different last digit on another computer, + 0.0 turns -0.0 into 0.0.
+    parts = [np.round(a.astype("<f8"), 9) + 0.0 for a in (data.X, data.y, data.p)]
+    digest = hashlib.sha256(b"".join(part.tobytes() for part in parts)).hexdigest()
+    assert digest.startswith(FINGERPRINTS[scenario])
 
 
 # --- Statistical checks on a large sample ---

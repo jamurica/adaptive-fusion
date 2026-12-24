@@ -33,6 +33,7 @@ SMALL_DATA = SyntheticSettings(
     gradual_batches=4,
     data_shift=1.5,
     concept_strength=0.5,
+    partial_strength=0.3,
     class_share_after=0.2,
 )
 SMALL_GRIDS = ModelGrids(

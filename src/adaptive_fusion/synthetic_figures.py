@@ -21,6 +21,7 @@ TITLES = {
     "concept_gradual": "Stopniowa zmiana relacji między cechami a etykietą",
     "both": "Jednoczesna zmiana rozkładu x1 i relacji",
     "class_share": "Zmiana udziału klasy 1",
+    "concept_partial": "Nagła, częściowa zmiana relacji między cechami a etykietą",
 }
 
 BLUE, ORANGE = "#257de0", "#f47230"

@@ -31,6 +31,9 @@ data_shift = 1.5
 # product x3 * x4 and 1 reverses its sign.
 concept_strength = 0.5
 
+# The same for the partial change: the product x3 * x4 keeps the factor 1 - 2 * partial_strength.
+partial_strength = 0.3
+
 # Share of class 1 after the change in the class share scenario. Before the change it is 0.5.
 class_share_after = 0.2
 

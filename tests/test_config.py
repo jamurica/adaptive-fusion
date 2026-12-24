@@ -22,6 +22,7 @@ SYNTHETIC = {
     "gradual_batches": 20,
     "data_shift": 1.5,
     "concept_strength": 0.5,
+    "partial_strength": 0.3,
     "class_share_after": 0.2,
 }
 SPLIT = {"training_share": 0.4, "tuning_share": 0.2, "test_share": 0.4, "validation_share": 0.25}
@@ -106,6 +107,9 @@ def test_synthetic_batch_size_comes_from_the_main_part_of_the_file(tmp_path):
         ({"data_shift": "1.5"}, "data_shift must be a finite number"),
         ({"concept_strength": -0.1}, r"concept_strength must lie in \[0, 1\]"),
         ({"concept_strength": 1.1}, r"concept_strength must lie in \[0, 1\]"),
+        ({"partial_strength": -0.1}, r"partial_strength must lie in \[0, 1\], got -0.1"),
+        ({"partial_strength": 1.1}, r"partial_strength must lie in \[0, 1\], got 1.1"),
+        ({"partial_strength": "0.3"}, "partial_strength must be a finite number"),
         ({"class_share_after": 0.0}, "class_share_after must lie strictly between 0 and 1"),
         ({"class_share_after": 1.0}, "class_share_after must lie strictly between 0 and 1"),
     ],
@@ -121,6 +125,8 @@ def test_impossible_synthetic_values_are_rejected(values, message):
         {"gradual_batches": 50},  # the transition ends together with the data
         {"concept_strength": 0},
         {"concept_strength": 1},
+        {"partial_strength": 0},
+        {"partial_strength": 1},
     ],
 )
 def test_limit_synthetic_values_are_accepted(values):

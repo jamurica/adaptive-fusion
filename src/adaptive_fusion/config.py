@@ -52,6 +52,7 @@ class SyntheticSettings:
     gradual_batches: int  # length of the transition in the gradual scenario
     data_shift: float  # how far the mean of a feature moves
     concept_strength: float  # 0: relation unchanged, 0.5: no product x3 * x4, 1: reversed sign
+    partial_strength: float  # the same scale, used in the partial change scenario
     class_share_after: float  # P(Y=1) after the change in the class share scenario
 
     def __post_init__(self):
@@ -59,7 +60,7 @@ class SyntheticSettings:
         _check_integer("n_batches", self.n_batches, 2)
         _check_integer("change_batch", self.change_batch, 1)
         _check_integer("gradual_batches", self.gradual_batches, 1)
-        for name in ("data_shift", "concept_strength", "class_share_after"):
+        for name in ("data_shift", "concept_strength", "partial_strength", "class_share_after"):
             _check_number(name, getattr(self, name))
 
         if self.change_batch > self.n_batches - 1:
@@ -72,8 +73,9 @@ class SyntheticSettings:
                 f"gradual_batches runs past the end of the data: {self.change_batch} + "
                 f"{self.gradual_batches} is more than n_batches = {self.n_batches}"
             )
-        if not 0 <= self.concept_strength <= 1:
-            raise ValueError(f"concept_strength must lie in [0, 1], got {self.concept_strength}")
+        for name in ("concept_strength", "partial_strength"):
+            if not 0 <= getattr(self, name) <= 1:
+                raise ValueError(f"{name} must lie in [0, 1], got {getattr(self, name)}")
         if not 0 < self.class_share_after < 1:
             raise ValueError(
                 f"class_share_after must lie strictly between 0 and 1, got {self.class_share_after}"

@@ -19,6 +19,7 @@ SCENARIOS = (
     "concept_gradual",
     "both",
     "class_share",
+    "concept_partial",
 )
 
 
@@ -65,9 +66,9 @@ def old_probability(X: np.ndarray) -> np.ndarray:
     return sigmoid(score(X))
 
 
-def new_probability(X: np.ndarray, concept_strength: float) -> np.ndarray:
-    """Return the true probability of class 1 after the relation has fully changed."""
-    return sigmoid(score(X, 1 - 2 * concept_strength))
+def new_probability(X: np.ndarray, strength: float) -> np.ndarray:
+    """Return the true probability of class 1 after a change of the relation with this strength."""
+    return sigmoid(score(X, 1 - 2 * strength))
 
 
 def class_share_probability(X: np.ndarray, class_share_after: float) -> np.ndarray:
@@ -120,6 +121,8 @@ def generate(scenario: str, settings: SyntheticSettings, seed: int) -> Synthetic
     p = old_probability(X)
     if scenario in ("concept_sudden", "both"):
         p[first:] = new_probability(X[first:], settings.concept_strength)
+    if scenario == "concept_partial":
+        p[first:] = new_probability(X[first:], settings.partial_strength)
     if scenario == "concept_gradual":
         m = transition(n_rows, settings)
         p = (1 - m) * p + m * new_probability(X, settings.concept_strength)
