@@ -54,12 +54,34 @@ z wierszy przed $i$** oraz z kalendarza.
 Poprzednia cena zdradza poprzednią etykietę i to jest dozwolone. Modele bazowe prognozują pół godziny naprzód, a metody
 fuzji poznają etykiety raz dziennie, po całej paczce.
 
-Gdy etykiety są opóźnione o $k$ paczek (`label_delay`), ceny i zapotrzebowanie są cofane o dalsze $48k$ wierszy. Bez tego
-wyniki byłyby zbyt dobre. Na przykład przy $k = 2$ najnowszy dozwolony wiersz to $i - 97$.
+Gdy etykiety są opóźnione o $k$ paczek (`label_delay`), ceny, zapotrzebowanie i poprzednia etykieta są cofane o dalsze
+$48k$ wierszy. Bez tego wyniki byłyby zbyt dobre. Na przykład przy $k = 2$ najnowszy dozwolony wiersz to $i - 97$.
 
-## Cechy
+## Cechy: dwie wersje
 
-$P$ to cena (`nswprice`), a $Z$ to zapotrzebowanie (`nswdemand`).
+$P$ to cena (`nswprice`), a $Z$ to zapotrzebowanie (`nswdemand`). $m_P$ i $s_P$ to średnia i odchylenie standardowe
+(dzielnik 48) ceny z wierszy od $i-48$ do $i-1$, a $m_Z$ i $s_Z$ to samo dla zapotrzebowania.
+
+### Wersja główna: „relative”
+
+Cechy mówią, jak daleko ostatnie wartości są od swojej średniej z ostatniej doby. Tak samo zbudowana jest etykieta.
+
+| Cecha | Wzór |
+|---|---|
+| `price_relative_1` | $(P_{i-1} - m_P) / (s_P + 0{,}0001)$ |
+| `price_relative_2` | $(P_{i-2} - m_P) / (s_P + 0{,}0001)$ |
+| `price_relative_48` | $(P_{i-48} - m_P) / (s_P + 0{,}0001)$ |
+| `demand_relative_1` | $(Z_{i-1} - m_Z) / s_Z$ |
+| `demand_relative_48` | $(Z_{i-48} - m_Z) / s_Z$ |
+| `previous_label` | poprzednia etykieta $y_{i-1}$: 0 albo 1 |
+| `time_sin`, `time_cos`, `weekend` | kalendarz, jak niżej |
+
+Stała 0,0001 chroni przed ogromnymi wartościami w dniach, w których cena prawie stoi. Gdy $s_Z = 0$, program zatrzymuje się
+z komunikatem. W paczkach 0-565 to się nie zdarza.
+
+### Wersja druga: „levels”
+
+To niezmieniony zestaw z pierwszego sprawdzenia, czyli same poziomy cen i zapotrzebowania.
 
 | Cecha | Znaczenie |
 |---|---|
@@ -71,16 +93,48 @@ $P$ to cena (`nswprice`), a $Z$ to zapotrzebowanie (`nswdemand`).
 | `time_sin`, `time_cos` | pora dnia: sinus i cosinus z $2\pi h / 48$, gdzie $h$ to reszta z dzielenia numeru wiersza przez 48 |
 | `weekend` | 1 w sobotę i niedzielę |
 
-Listę zmienia się w `config/default.toml` (sekcja `[elec2]`), a wzory są w tabeli `FEATURES` w `elec2_features.py`.
+### Po co dwie wersje
 
-**Przykład.** Wiersz 4812 z okresu uczenia to 15 sierpnia 1996, czwartek, $h = 12$.
+Zawsze podajemy wyniki obu, bo odpowiadają na różne pytania:
 
-- Poprzednie ceny: $P_{i-1} = P_{i-2} = 0{,}042602$, a cena sprzed doby to $0{,}074216$.
-- Średnia z ostatniej doby to $0{,}066450$, a odchylenie $0{,}022179$.
-- Zapotrzebowanie: $0{,}261083$ pół godziny wcześniej, $0{,}396459$ dobę wcześniej, średnio $0{,}461749$.
+- **„relative”**: modele tracą na zmianie cen dużo mniej, więc zmienianie wag ma niewiele do zyskania. Pytanie brzmi: czy
+  fuzja nie szkodzi, gdy zmienianie wag nie jest potrzebne?
+- **„levels”**: modele mocno tracą na zmianie cen. Pytanie brzmi: czy fuzja wtedy pomaga?
+
+### Dlaczego poziomy zawiodły
+
+Etykieta porównuje cenę ze średnią z ostatniej doby, a modele z cechami „levels” nauczyły się konkretnych poziomów cen. Po
+okresie uczenia poziom spadł: średnia cena to 0,0696 w okresie uczenia, 0,0468 w rozgrzewce i 0,0417 w części ocenianej.
+Zwykła cena z nowego okresu wyglądała więc dla modeli jak niska, i zaniżały one prawdopodobieństwo UP. Cechy „relative” nie
+zależą od poziomu cen: po pomnożeniu wszystkich cen przez 2 nie zmieniają się, jeśli pominąć stałą 0,0001.
+
+### Kiedy podjęto te decyzje
+
+- Drugą wersję cech, szersze [siatki](METHOD.md#siatki-po-24-ustawienia) i nową $\delta$ wprowadzono **po zobaczeniu
+  wyników** pierwszego sprawdzenia na paczkach 440-565.
+- Sam zestaw cech „relative” wybrano poza tym repozytorium, wyłącznie po Log Loss na paczkach 301-376. Na paczkach 440-565
+  zestawów cech nie porównywano i nie poprawiano.
+- Paczki 566-943 pozostały nietknięte.
+- Promotorka jeszcze tych zmian nie potwierdziła.
+
+Listy cech są w `config/default.toml` (sekcja `[elec2.features]`), a wzory w tabeli `FEATURES` w `elec2_features.py`.
+
+### Przykład
+
+Wiersz 4812 z okresu uczenia to 15 sierpnia 1996, czwartek, $h = 12$.
+
+- Poprzednie ceny: $P_{i-1} = P_{i-2} = 0{,}042602$, a cena sprzed doby to $0{,}074216$. $m_P = 0{,}066450$ i
+  $s_P = 0{,}022179$.
+- Zapotrzebowanie: $0{,}261083$ pół godziny wcześniej i $0{,}396459$ dobę wcześniej. $m_Z = 0{,}461749$ i
+  $s_Z = 0{,}114489$.
+- Cechy „levels” to wprost te liczby.
+- Cechy „relative”:
+  - cena: $(0{,}042602 - 0{,}066450) / 0{,}022279 = -1{,}0704$ (dwa razy) i $(0{,}074216 - 0{,}066450) / 0{,}022279 = 0{,}3486$,
+  - zapotrzebowanie: $(0{,}261083 - 0{,}461749) / 0{,}114489 = -1{,}7527$ i $(0{,}396459 - 0{,}461749) / 0{,}114489 = -0{,}5703$,
+  - poprzednia etykieta: 0 (DOWN).
 - Pora dnia: sinus 1, cosinus 0. Weekend: 0.
 - Bieżąca cena, $0{,}067581$, **nie jest żadną z cech**. Jest wyższa od średniej, więc etykieta to UP. Po zamianie tej ceny
-  na 0,9 cechy wiersza 4812 się nie zmieniają, a zmieniają się dopiero cechy wiersza 4813.
+  na 0,9 i odwróceniu etykiety cechy wiersza 4812 się nie zmieniają, a zmieniają się dopiero cechy wiersza 4813.
 
 ## Podział
 
