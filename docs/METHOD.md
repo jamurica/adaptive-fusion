@@ -43,9 +43,13 @@ $a$ i $d$, ponieważ $g_i$ oznacza zysk.
 
 **Status: niezaimplementowane.**
 
-Obecne wagi $w_{prev}$ są porównywane z wcześniejszą propozycją $v_{prev}$, wyłącznie na paczkach, których
-etykiet ta propozycja nie widziała. Domyślnie jest to jedna, najnowsza paczka. Przy oknie 2 lub 4
-paczek każdą paczkę ocenia propozycja, która obowiązywała tuż przed ujawnieniem jej etykiet.
+Wagi $w_{prev}$ są porównywane z wcześniejszą propozycją $v_{prev}$, wyłącznie na paczkach, których
+etykiet ani te wagi, ani ta propozycja nie widziały. Domyślnie jest to jedna, najnowsza paczka.
+
+Przy oknie 2 lub 4 paczek na każdej paczce porównywane są wagi i propozycja, które obowiązywały **tuż
+przed ujawnieniem jej etykiet**. Dla starszych paczek $w_{prev}$ i $v_{prev}$ oznaczają więc wartości
+z tamtej chwili, a nie obecne wagi i najnowszą propozycję. Zyski ze wszystkich paczek okna są potem
+łączone.
 
 **Zysk** z propozycji dla jednej obserwacji (dodatni, gdy propozycja ma mniejszy błąd):
 
@@ -53,8 +57,8 @@ $$g_i = (\hat p_i(w_{prev}) - y_i)^2 - (\hat p_i(v_{prev}) - y_i)^2$$
 
 Obie predykcje są liczone po korekcie. $\bar g$ to średnia z $g_i$.
 
-**Q, wielkość zysku.** $L$ to średni błąd kwadratowy obecnych wag, a $r_{max}$ to względna poprawa
-uznawana za wyraźną:
+**Q, wielkość zysku.** $L$ to średni błąd kwadratowy wag $w_{prev}$ na tych samych paczkach,
+a $r_{max}$ to względna poprawa uznawana za wyraźną:
 
 $$Q = \min\left(1, \frac{\max(\bar g, 0)}{r_{max} \cdot L}\right)$$
 
@@ -220,14 +224,11 @@ zablokować adaptację.
 
 ## Sprawy otwarte
 
-1. **Okno dowodów 2 lub 4 paczki.** Obecne wagi znają już część starszych etykiet z okna, a oceniana
-   propozycja nie. Porównanie lekko sprzyja więc obecnym wagom. Przy domyślnym oknie 1 paczki ten
-   problem nie występuje.
-2. **Korekta w porównaniu.** Korekta była dopasowana do obecnych wag, a służy do oceny także propozycji.
-   To również może lekko sprzyjać obecnym wagom.
-3. **Pierwszy krok.** Przy pierwszej aktualizacji nie ma jeszcze wcześniejszej propozycji. Trzeba ustalić
+1. **Korekta w porównaniu.** Korekta była dopasowana do obecnych wag, a służy do oceny także propozycji.
+   To może lekko sprzyjać obecnym wagom.
+2. **Pierwszy krok.** Przy pierwszej aktualizacji nie ma jeszcze wcześniejszej propozycji. Trzeba ustalić
    wartości Q i U w tej sytuacji.
-4. **Brakujące ustalenia:** liczba losowań w U, okres referencyjny dla D, siła przyciągania w korekcie
+3. **Brakujące ustalenia:** liczba losowań w U, okres referencyjny dla D, siła przyciągania w korekcie
    oraz wartość Q, gdy $L = 0$.
 
 ## Źródła
