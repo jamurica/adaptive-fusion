@@ -318,6 +318,9 @@ Paczki są liczone od 0. Zmiana zaczyna się w pierwszym wierszu paczki `change_
 | `class_share` | udział klasy 1 | P(X\|Y) | zmieniają się też P(X) i P(Y\|X) |
 | `concept_partial` | P(Y\|X), od razu, ale słabiej niż w `concept_sudden` | P(X), udział klasy 1 | brak |
 
+- **`unused_feature` daje dokładnie te same wyniki co `no_drift`.** Modele nie dostają $x_5$, więc ich prognozy są
+  identyczne. [Spokojny przypadek liczy się przez to podwójnie](#spokojny-przypadek-liczy-się-podwójnie) w każdej średniej
+  z ośmiu scenariuszy.
 - W `data_drift` przy domyślnych ustawieniach udział klasy 1 rośnie do około 0,73. To konsekwencja: większe
   $x_1$ oznacza większe $p$, choć zależność etykiety od cech jest ta sama.
 - W `class_share` średnia $x_1$ spada do około -0,2, bo wiersze klasy 1, których jest teraz mniej, mają
@@ -1036,6 +1039,9 @@ i Ziela (2023), którzy opisują także zapominanie i stały udział.
 **Wynik na ziarnach rozwojowych 1000-1009: DMA i obie wersje QP-Bayes mają wyraźnie mniejszy średni błąd niż stały krok,
 ale tylko o 4-5%.** BOA i ważenie według straty nie różnią się od niego wyraźnie. Stacking jest wyraźnie gorszy.
 
+**Wniosek o DMA zależy od tego, że [spokojny przypadek liczy się podwójnie](#spokojny-przypadek-liczy-się-podwójnie).** Przy
+siedmiu scenariuszach różnica między DMA a stałym krokiem nie jest wyraźna. Wniosek o QP-Bayes się nie zmienia.
+
 Zasady są takie jak w [sprawdzeniu stałego kroku](#sprawdzenie-czy-zmienianie-wag-się-opłaca): te same ziarna, modele
 bazowe i paczki, a błąd to średnia nadwyżka błędu pomnożona przez 1000.
 
@@ -1142,9 +1148,31 @@ Błąd w każdym scenariuszu:
 | stałe zoptymalizowane wagi | +3,05 | 0,12 | 0 z 10 | wyraźnie większy błąd |
 | najlepszy pojedynczy model (MLP) | +3,10 | 0,12 | 0 z 10 | wyraźnie większy błąd |
 
+#### Spokojny przypadek liczy się podwójnie
+
+`no_drift` i `unused_feature` dają dla każdej metody te same liczby, bo modele nie dostają zmienionej cechy $x_5$. Przypadek
+„nic się nie zmienia” ma więc w średniej z ośmiu scenariuszy wagę 2/8, a każdy inny 1/8. Sprawdziliśmy, co się stanie, gdy
+policzymy go raz. Ustawienia metod są te same co wyżej, a różnica to błąd metody minus błąd stałego kroku, razy 1000:
+
+| Metoda | 8 scenariuszy | Ziarna z mniejszym błędem | Ocena | 7 scenariuszy | Ziarna z mniejszym błędem | Ocena |
+|---|---|---|---|---|---|---|
+| DMA | -0,12 | 10 z 10 | wyraźnie mniejszy błąd | -0,09 | **6 z 10** | **brak wyraźnej różnicy** |
+| QP-Bayes | -0,11 | 9 z 10 | wyraźnie mniejszy błąd | -0,12 | 9 z 10 | wyraźnie mniejszy błąd |
+| QP-Bayes, wagi nie widzą korekty | -0,15 | 10 z 10 | wyraźnie mniejszy błąd | -0,14 | 10 z 10 | wyraźnie mniejszy błąd |
+| ważenie według straty | +0,09 | 2 z 10 | brak wyraźnej różnicy | +0,12 | 2 z 10 | brak wyraźnej różnicy |
+| BOA | -0,07 | 5 z 10 | brak wyraźnej różnicy | -0,05 | 5 z 10 | brak wyraźnej różnicy |
+
+- **DMA** ma nadal mniejszy średni błąd, ale wygrywa tylko w 6 z 10 ziaren, a [nasza zasada](#sprawdzenie-stały-krok-na-tle-metod-porównawczych)
+  wymaga co najmniej 8. Zdanie „DMA ma wyraźnie mniejszy błąd niż stały krok” jest więc prawdziwe tylko przy ośmiu
+  scenariuszach. W spokojnym przypadku DMA wygrywa we wszystkich 10 ziarnach (2,53 wobec 2,86), więc podwójne liczenie jej
+  pomaga.
+- Osiem scenariuszy o równej wadze zostaje głównym wynikiem. Siatek ani wybranych ustawień nie zmieniamy. Co trzeba podawać
+  obok, mówi [zasada](#dane-syntetyczne-1) o końcowych eksperymentach.
+
 #### Odpowiedzi
 
-- **Które metody mają mniejszy błąd niż stały krok?** Wyraźnie: DMA (o 4%) i QP-Bayes w obu wersjach (o 4 i 5%).
+- **Które metody mają mniejszy błąd niż stały krok?** Wyraźnie: DMA (o 4%) i QP-Bayes w obu wersjach (o 4 i 5%). Dla DMA
+  tylko wtedy, gdy [spokojny przypadek liczy się podwójnie](#spokojny-przypadek-liczy-się-podwójnie).
   - **QP-Bayes jest najrówniejszy.** Wersja widząca korektę jest wyraźnie lepsza od stałego kroku w siedmiu
     scenariuszach, a w `concept_partial` nie ma wyraźnej różnicy.
   - **DMA działa inaczej.** Prawie całą wagę oddaje jednemu modelowi. Dlatego wygrywa tam, gdzie jeden model jest
@@ -1239,6 +1267,10 @@ danych.
 - Wynik ustawienia to średnia nadwyżka błędu w paczkach 120-199. Każdy scenariusz ma równą wagę.
 - Paczki 80-119 to rozgrzewka, tak samo jak w teście. Metoda już działa, ale jej błąd się nie liczy.
 - Każda metoda dostaje jedno ustawienie, wspólne dla wszystkich scenariuszy i zamrożone przed testem.
+- **W końcowych eksperymentach obok głównego wyniku z ośmiu scenariuszy zawsze podajemy wynik z siedmiu**, w którym
+  `no_drift` i `unused_feature` liczą się razem jako jeden przypadek. Oba [dają te same liczby](#spokojny-przypadek-liczy-się-podwójnie).
+  Gdy wnioski się różnią, piszemy o tym wprost. Zasadę przyjęto po audycie kodu i po obejrzeniu wyników na ziarnach
+  rozwojowych, ale przed użyciem ziaren testowych 5000-5099.
 
 **Dlaczego nie oceniamy paczek 80-119.** Każda metoda zaczyna od równych wag. Ocena tych paczek nagradzałaby
 głównie szybki start, a nie dobrą reakcję na zmianę.
