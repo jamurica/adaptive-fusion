@@ -10,6 +10,7 @@ from test_fusion_check import FUSION
 from test_leakage import check_no_leakage
 
 from adaptive_fusion import elec2_check
+from adaptive_fusion.base_models import grid_settings, make_model
 from adaptive_fusion.comparison_check import DMA, QP_BAYES, STACKING, STEP, TUNED, method_keys
 from adaptive_fusion.config import Config, Elec2Settings, SplitSettings, load_elec2_settings
 from adaptive_fusion.constant_step import ConstantStep
@@ -29,9 +30,10 @@ from adaptive_fusion.elec2_check import (
     used_parameters,
 )
 from adaptive_fusion.elec2_data import DAY, load_elec2, to_data
+from adaptive_fusion.elec2_features import build_features
 from adaptive_fusion.elec2_figures import block_means
 from adaptive_fusion.fusion_check import EQUAL, FIXED, WITH, WITHOUT, Key
-from adaptive_fusion.metrics import brier_score, weight_variation
+from adaptive_fusion.metrics import brier_score, log_loss, weight_variation
 from adaptive_fusion.prequential import run
 
 # The small MLP has only 50 iterations to keep the tests fast, so it is expected not to finish.
@@ -201,6 +203,27 @@ def test_methods_fitted_once_learn_before_the_scored_batches(result):
     assert {method.n_tuning_batches for method, _ in fitted_once} == {8}
 
 
+def test_every_method_gets_the_correction_with_the_same_window():
+    windows = {
+        getattr(correction, "window", None)
+        for key, (_, correction) in build_methods(SETTINGS).items()
+        if key.correction == WITH
+    }
+    assert windows == {FUSION.correction_window}
+
+
+def test_settings_of_the_models_are_chosen_by_log_loss(data, result):
+    names = ELEC2.features[result.version]
+    X = build_features(data.price, data.demand, data.y, names, 0, ELEC2.price_constant)
+    # Training: batches 1-15, because batch 0 has no history. The last quarter is the validation.
+    fitting, validation = slice(1 * DAY, 12 * DAY), slice(12 * DAY, 16 * DAY)
+    settings = grid_settings(SMALL_GRIDS, "logistic_regression")
+    for setting, score in zip(settings, result.base.scores["logistic_regression"], strict=True):
+        model = make_model("logistic_regression", setting, random_state=0)
+        p = model.fit(X[fitting], data.y[fitting]).predict_proba(X[validation])[:, 1]
+        assert score == pytest.approx(log_loss(p, data.y[validation]), abs=1e-12)
+
+
 def test_late_labels_go_through_the_whole_check(data):
     settings = replace(SETTINGS, config=replace(SETTINGS.config, label_delay=2))
     for late in run_check(data, settings, synthetic_names()).values():
@@ -337,6 +360,25 @@ def test_difference_from_the_constant_step(result):
     mean, low, high = result.difference(Key(WITH, EQUAL))
     assert mean == pytest.approx(result.error(Key(WITH, EQUAL)) - result.error(result.step))
     assert low <= mean <= high
+
+
+def test_interval_of_a_difference_draws_blocks_of_the_configured_length(result):
+    # The constant step is worse than equal weights in whole blocks of 4 batches: by 0.1 or by 0.
+    y, equal = result.base.stream.y, Key(WITH, EQUAL)
+    worse = np.repeat([0.1, 0.0] * 3, [4] * 6)
+    runs = dict(result.runs)
+    runs[equal] = replace(runs[equal], forecast=np.abs(y - np.sqrt(0.2)))
+    for key in result.keys(STEP):
+        forecast = np.abs(y - np.sqrt(0.2 + np.repeat(worse, DAY)))
+        runs[key] = replace(runs[key], forecast=forecast)
+    mean, low, high = replace(result, runs=runs).difference(equal)
+
+    expected = -worse[8:]
+    assert mean == pytest.approx(expected.mean())
+    block, samples, seed = 4, 200, 3  # as in ELEC2 and SETTINGS
+    assert (low, high) == pytest.approx(block_bootstrap(expected, block, samples, seed))
+    single = block_bootstrap(expected, 1, samples, seed)
+    assert high - low > 1.2 * (single[1] - single[0])
 
 
 def test_autocorrelation_matches_a_direct_calculation(result):

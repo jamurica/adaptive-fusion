@@ -11,6 +11,7 @@ from adaptive_fusion.comparison_check import (
     DMA,
     GRID_NAMES,
     LOSS,
+    MAIN_COLUMNS,
     QP_BAYES,
     QP_BAYES_UNSEEN,
     RELATION_SCENARIOS,
@@ -31,6 +32,7 @@ from adaptive_fusion.comparison_check import (
     unfinished_lines,
 )
 from adaptive_fusion.config import MethodGrids
+from adaptive_fusion.correction import PlattCorrection
 from adaptive_fusion.fusion_check import EQUAL, FIXED, SHARE, WITH, FusionResult, Key, MethodRun
 from adaptive_fusion.prequential import run
 from adaptive_fusion.stream import Stream
@@ -99,6 +101,10 @@ def test_only_one_version_of_qp_bayes_sees_the_correction():
         ([-1.0] * 7 + [0.1] * 3, 7, "brak wyraźnej różnicy"),
         # 9 of 10 seeds are better, but one large loss makes the mean uncertain.
         ([-1.0] * 9 + [8.0], 9, "brak wyraźnej różnicy"),
+        # The mean is 7 / 3 = 2.33 standard errors from zero, just outside 2.262 of them.
+        ([-1.0] * 9 + [2.0], 9, "wyraźnie mniejszy błąd"),
+        # Here it is 6.8 / 3.2 = 2.13: enough for the normal distribution, but not for ten seeds.
+        ([-1.0] * 9 + [2.2], 9, "brak wyraźnej różnicy"),
     ],
 )
 def test_clear_difference_needs_the_interval_and_the_seeds(values, wins, verdict):
@@ -144,6 +150,40 @@ def test_every_method_gets_its_own_best_setting_with_equally_weighted_scenarios(
     # Compared directly, the version with a view of the correction is worse by the same amount.
     versions = comparison.difference(QP_BAYES, reference=QP_BAYES_UNSEEN)
     assert versions.values == pytest.approx([0.25])
+
+
+def test_differences_compare_the_same_seed_of_both_methods():
+    step_errors, loss_errors = [1.0, 3.0, 2.0], [2.0, 2.0, 5.0]
+    loss_settings = method_keys(LOSS, FUSION, GRIDS)
+
+    def runs_of(seed):
+        def errors(key, scenario):
+            return loss_errors[seed] if key in loss_settings else step_errors[seed]
+
+        return made_up_comparison(errors).result.runs[0]
+
+    result = FusionResult(
+        (1, 2, 3), [runs_of(seed) for seed in range(3)], slice(1, 3), slice(2, 3), FUSION
+    )
+    difference = Comparison(result, GRIDS).difference(LOSS)
+    np.testing.assert_allclose(difference.values, [1, -1, 3])
+    assert difference.wins == 1
+
+
+def test_error_after_the_change_is_the_mean_of_the_four_scenarios_with_a_new_relation():
+    errors = dict.fromkeys(SCENARIOS, 100.0)
+    errors |= {"concept_sudden": 1.0, "concept_gradual": 2.0, "both": 3.0, "concept_partial": 6.0}
+    comparison = made_up_comparison(lambda key, scenario: errors[scenario])
+    row = dict(zip(MAIN_COLUMNS, comparison.main_row(Key(WITH, EQUAL)), strict=True))
+    assert row["błąd tuż po zmianie relacji"] == pytest.approx(12 / 4)
+    assert row["błąd tuż po zmianie class_share"] == 100
+
+
+def test_every_method_gets_its_own_correction_with_the_same_window():
+    corrections = [pair[1] for pair in build_all_methods(SETTINGS, FUSION, GRIDS).values()]
+    assert all(isinstance(correction, PlattCorrection) for correction in corrections)
+    assert {correction.window for correction in corrections} == {FUSION.correction_window}
+    assert len({id(correction) for correction in corrections}) == len(corrections)
 
 
 def test_edges_are_reported_only_for_numbers():
