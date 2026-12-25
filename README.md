@@ -152,7 +152,7 @@ Ustawienia są w sekcji `[fusion]` pliku `config/default.toml`, a wyniki omawia
 .venv\Scripts\python -m adaptive_fusion.comparison_check
 ```
 
-Polecenie wybiera najlepsze z 24 ustawień każdej metody i porównuje je ze stałym krokiem w ośmiu scenariuszach na
+Polecenie wybiera najlepsze z 24 ustawień każdej metody (DMA ma 23 różne) i porównuje je ze stałym krokiem w ośmiu scenariuszach na
 dziesięciu ziarnach rozwojowych. Modele bazowe są uczone raz na ziarno. Na komputerze z 12 wątkami trwa około
 11 minut. W `results/comparison/` zapisuje cztery tabele CSV i dwa wykresy:
 

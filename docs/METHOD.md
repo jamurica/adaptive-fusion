@@ -305,7 +305,8 @@ klas.
 
 ### Scenariusze
 
-Paczki są liczone od 0. Zmiana zaczyna się w pierwszym wierszu paczki `change_batch`.
+Paczki są liczone od 0. Zmiana zaczyna się w pierwszym wierszu paczki `change_batch`. Wyjątkiem jest `concept_gradual`: ze wzoru
+wychodzi tam w pierwszym wierszu $m_i = 0$, więc pierwszy zmieniony wiersz to drugi wiersz tej paczki.
 
 | Scenariusz | Co się zmienia | Co zostaje bez zmian | Skutek uboczny |
 |---|---|---|---|
@@ -854,7 +855,7 @@ bramki, a nie autorska część pracy.
 ### Wspólne zasady
 
 - Każda metoda zaczyna od równych wag, przechodzi przez tę samą pętlę i ma na wyjściu tę samą korektę z oknem 12 paczek.
-- Każda ma 24 ustawienia. Wspólne ustawienie dla wszystkich scenariuszy jest wybierane tak samo jak dla stałego kroku.
+- Każda ma 24 ustawienia (DMA 23 różne, bo dla $g = 1$ obie jej wersje są identyczne). Wspólne ustawienie dla wszystkich scenariuszy jest wybierane tak samo jak dla stałego kroku.
 - DMA, QP-Bayes i BOA pamiętają przeszłość w swoim stanie. Każda ujawniona paczka wchodzi do niego dokładnie raz i po
   kolei, także przy opóźnionych etykietach.
 - **Na czym uczy się korekta.** Zasada jest jedna dla wszystkich metod: $q$ z ostatnich 12 paczek jest liczone od nowa
@@ -1052,7 +1053,7 @@ obejrzeniem wyników. Różnica jest wyraźna, gdy spełnione są oba warunki:
 - ta sama strona wygrywa w co najmniej 8 z 10 ziaren.
 
 **Uwaga.** Ustawienia wybrano na tych samych przebiegach, na których podajemy błędy, więc są one lekko zaniżone. Dotyczy
-to stałego kroku i wszystkich rywali, bo każda metoda miała 24 ustawienia. Rozstrzygnie dopiero test na ziarnach 5000-5099.
+to stałego kroku i wszystkich rywali, bo każda metoda miała 24 ustawienia (DMA 23 różne). Rozstrzygnie dopiero test na ziarnach 5000-5099.
 
 #### Wybrane ustawienia
 
