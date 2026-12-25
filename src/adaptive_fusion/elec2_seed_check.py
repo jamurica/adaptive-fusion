@@ -10,12 +10,13 @@ The first seed is the one used there. All seeds are reported and none of them is
 
 Run: python -m adaptive_fusion.elec2_seed_check
 It needs data/elec2.csv and the tables of comparison_check. The test period is not read at all.
+nba_check uses the same code for the NBA data.
 """
 
 import os
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, replace
 from functools import cached_property
@@ -27,15 +28,19 @@ from adaptive_fusion.base_model_check import CONFIG_PATH, SHORT_NAMES
 from adaptive_fusion.config import ModelGrids
 from adaptive_fusion.elec2_check import (
     CheckSettings,
-    Elec2Result,
-    change_helped,
     load_check_settings,
-    load_synthetic,
     run_base_models,
     run_fusion,
 )
 from adaptive_fusion.elec2_data import DATA_PATH, Elec2Data, load_elec2
 from adaptive_fusion.fusion_check import FIXED, WITH, Key, write_tables
+from adaptive_fusion.real_check import (
+    BaseResult,
+    RealCheckSettings,
+    RealResult,
+    change_helped,
+    load_synthetic,
+)
 from adaptive_fusion.setting_choice import SYNTHETIC_DIR
 
 OUTPUT_DIR = Path("results/elec2_seeds")
@@ -51,18 +56,18 @@ VARIANTS = {
 class SeedCheck:
     """Results of one version of the features and one variant.
 
-    The first seed is the one used in elec2_check.
+    The first seed is the one used in the main check, elec2_check or nba_check.
     """
 
     version: str
     variant: str
     seeds: tuple[int, ...]
-    results: list[Elec2Result]  # one per seed
+    results: list[RealResult]  # one per seed
     same_choice: list[bool]  # would the validation choose the same model settings again?
 
     @property
-    def main(self) -> Elec2Result:
-        """The result of elec2_check. The settings and delta are taken from it."""
+    def main(self) -> RealResult:
+        """The result of the main check. The settings and delta are taken from it."""
         return self.results[0]
 
     @cached_property
@@ -115,27 +120,50 @@ def run_seeds(
 ) -> dict[str, SeedCheck]:
     """Run both variants for the main seed and the numbers right after it."""
     first = settings.config.seed
-    seeds = tuple(range(first, first + settings.elec2.model_seeds))
-    results: dict[str, list[Elec2Result]] = {KEPT: [], CHOSEN_AGAIN: []}
+
+    def fit_base(seeded: CheckSettings) -> BaseResult:
+        return run_base_models(data, seeded, version, map_function)
+
+    def fuse(base: BaseResult) -> RealResult:
+        return run_fusion(base, settings, version, synthetic, map_function)
+
+    seeds = range(first, first + settings.elec2.model_seeds)
+    return compare_seeds(settings, version, seeds, fit_base, fuse, report)
+
+
+def compare_seeds(
+    settings: RealCheckSettings,
+    version: str,
+    seeds: Sequence[int],
+    fit_base: Callable[[RealCheckSettings], BaseResult],
+    fuse: Callable[[BaseResult], RealResult],
+    report: Callable[[str], None] = lambda text: None,
+) -> dict[str, SeedCheck]:
+    """Run both variants for the given seeds. The first one must be the seed of the main check.
+
+    fit_base fits the base models with the seed and the grids from the settings it gets. fuse runs
+    the fusion methods on them, always with the settings of the main check.
+    """
+    if seeds[0] != settings.config.seed:
+        raise ValueError(f"the first seed must be {settings.config.seed}, got {seeds[0]}")
+    results: dict[str, list[RealResult]] = {KEPT: [], CHOSEN_AGAIN: []}
     same_choice, chosen = [], None
     for seed in seeds:
         seeded = replace(settings, config=replace(settings.config, seed=seed))
-        base = run_base_models(data, seeded, version, map_function)
-        # These settings hold the main seed, so the intervals draw the same blocks for every seed.
-        again = run_fusion(base, settings, version, synthetic, map_function)
+        base = fit_base(seeded)
+        # fuse uses the main seed, so the intervals draw the same blocks for every seed.
+        again = fuse(base)
         chosen = chosen or base.chosen
         same_choice.append(base.chosen == chosen)
         kept = again
         if not same_choice[-1]:
             # The validation chose other settings, but in this variant only the seed may change.
-            frozen = replace(seeded, model_grids=frozen_grids(chosen))
-            base = run_base_models(data, frozen, version, map_function)
-            kept = run_fusion(base, settings, version, synthetic, map_function)
+            kept = fuse(fit_base(replace(seeded, model_grids=frozen_grids(chosen))))
         results[KEPT].append(kept)
         results[CHOSEN_AGAIN].append(again)
-        report(f"Cechy {version}: ziarno {seed} gotowe.")
+        report(f"{again.heading}: ziarno {seed} gotowe.")
     return {
-        variant: SeedCheck(version, variant, seeds, results[variant], same_choice)
+        variant: SeedCheck(version, variant, tuple(seeds), results[variant], same_choice)
         for variant in VARIANTS
     }
 
@@ -247,7 +275,7 @@ def _number(value: float, digits: int) -> str:
 def summary(check: SeedCheck) -> str:
     """Return a short report in Polish."""
     n = len(check.seeds)
-    lines = [f"=== Cechy {check.version}, ziarna modeli {check.seeds[0]}-{check.seeds[-1]} ==="]
+    lines = [f"=== {check.main.heading}, ziarna modeli {check.seeds[0]}-{check.seeds[-1]} ==="]
     lines.append(f"Wariant: {VARIANTS[check.variant]}")
     lines.append(f"delta z głównego sprawdzenia: {_number(check.delta, 7)}")
     lines.append("Brier Score i różnice względem stałego kroku x 1000:")

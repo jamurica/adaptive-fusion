@@ -16,25 +16,23 @@ from adaptive_fusion.config import Config, Elec2Settings, SplitSettings, load_el
 from adaptive_fusion.constant_step import ConstantStep
 from adaptive_fusion.correction import PlattCorrection
 from adaptive_fusion.dma import DynamicModelAveraging
-from adaptive_fusion.elec2_check import (
+from adaptive_fusion.elec2_check import CheckSettings, run_base_models, run_check
+from adaptive_fusion.elec2_data import DAY, load_elec2, to_data
+from adaptive_fusion.elec2_features import build_features
+from adaptive_fusion.fusion_check import EQUAL, FIXED, WITH, WITHOUT, Key
+from adaptive_fusion.metrics import brier_score, log_loss, weight_variation
+from adaptive_fusion.prequential import run
+from adaptive_fusion.real_check import (
     CALM_METHODS,
-    CheckSettings,
     block_bootstrap,
     build_methods,
     margin,
-    run_base_models,
-    run_check,
     save_figures,
     save_tables,
     summary,
     used_parameters,
 )
-from adaptive_fusion.elec2_data import DAY, load_elec2, to_data
-from adaptive_fusion.elec2_features import build_features
-from adaptive_fusion.elec2_figures import block_means
-from adaptive_fusion.fusion_check import EQUAL, FIXED, WITH, WITHOUT, Key
-from adaptive_fusion.metrics import brier_score, log_loss, weight_variation
-from adaptive_fusion.prequential import run
+from adaptive_fusion.real_figures import block_means
 
 # The small MLP has only 50 iterations to keep the tests fast, so it is expected not to finish.
 pytestmark = pytest.mark.filterwarnings("ignore::sklearn.exceptions.ConvergenceWarning")
