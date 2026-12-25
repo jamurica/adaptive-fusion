@@ -422,7 +422,7 @@ oraz wykresy w `results/elec2/relative/` i `results/elec2/levels/`.
 | cechy i punkty odniesienia | `elec2_features.py` | `tests/test_elec2_features.py`: wyciek przy opóźnieniu 0 i 2, osobno dla cen, zapotrzebowania i etykiet; ręczne przykłady; ceny pomnożone przez 2 |
 | wybór ustawień | `setting_choice.py` | `tests/test_setting_choice.py` |
 | sprawdzenie i wykresy | `elec2_check.py`, `elec2_figures.py` | `tests/test_elec2_check.py`: zmiana okresu testowego niczego nie zmienia; $\delta$; zasada, kiedy zmienianie wag było potrzebne |
-| zgodność ze starymi wynikami | - | `tests/test_saved_results.py`: każde stare ustawienie daje te same liczby, gdy zapisane tabele są na dysku |
+| stałość wyników | - | `tests/test_elec2_check.py`: całe sprawdzenie na małej, zmyślonej tabeli daje liczby zapisane w teście; to samo dla danych syntetycznych robi `tests/test_saved_results.py` |
 
 ## Źródła
 

@@ -452,3 +452,38 @@ def test_default_settings_give_the_agreed_batches():
     # 24 settings of each of the 7 methods, and the constant step without the correction.
     assert len(build_methods(settings)) == 4 + 2 + 1 + 7 * 24 + 24
     assert {DMA, QP_BAYES} < set(CALM_METHODS)
+
+
+# --- Numbers written down, from commit d45ab49 ---
+
+ELEC2_ERRORS = {
+    "relative": {
+        "LR": 0.0580241494,
+        "RF": 0.0567072941,
+        "XGB": 0.0534712532,
+        "MLP": 0.1033336211,
+        EQUAL: 0.0559328819,
+        FIXED: 0.0552494047,
+    },
+    "levels": {
+        "LR": 0.0600592114,
+        "RF": 0.0855480837,
+        "XGB": 0.0814991577,
+        "MLP": 0.1033716902,
+        EQUAL: 0.0654600353,
+        FIXED: 0.0593745714,
+    },
+}
+# Delta, then the difference between the constant step and fixed weights with its interval.
+ELEC2_DECISION = {
+    "relative": (0.0001677986, 0.0014329440, -0.0021835667, 0.0032007422),
+    "levels": (0.0001963801, 0.0023339205, 0.0006814487, 0.0048491263),
+}
+
+
+def test_results_on_the_small_elec2_table_have_not_changed(result):
+    # Like test_saved_results.py: replace the numbers only when a change is intended.
+    errors = {name: result.error(Key(WITH, name)) for name in ELEC2_ERRORS[result.version]}
+    assert errors == pytest.approx(ELEC2_ERRORS[result.version], rel=1e-6)
+    decision = (result.delta, *result.gain_from_change)
+    np.testing.assert_allclose(decision, ELEC2_DECISION[result.version], rtol=1e-6)
