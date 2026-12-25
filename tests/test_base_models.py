@@ -133,6 +133,42 @@ def test_the_lowest_mean_score_wins_and_the_first_one_in_a_tie():
     assert choose_settings([{name: [0.2, 0.2] for name in MODEL_NAMES}], SMALL_GRIDS) == first
 
 
+@pytest.mark.parametrize(
+    ("name", "settings", "expected"),
+    [
+        # scikit-learn 1.10 takes alpha = 1 / C.
+        ("logistic_regression", {"C": 0.1}, {"alpha": 10}),
+        (
+            "random_forest",
+            {"n_estimators": 7, "min_samples_leaf": 3, "max_features": "sqrt"},
+            {"n_estimators": 7, "min_samples_leaf": 3, "max_features": "sqrt"},
+        ),
+        (
+            "random_forest",
+            {"n_estimators": 7, "min_samples_leaf": 3, "max_features": "all"},
+            {"n_estimators": 7, "min_samples_leaf": 3, "max_features": 1.0},
+        ),
+        (
+            "xgboost",
+            {"learning_rate": 0.2, "max_depth": 5, "n_estimators": 11},
+            {"learning_rate": 0.2, "max_depth": 5, "n_estimators": 11},
+        ),
+        (
+            "mlp",
+            {"neurons": 9, "alpha": 0.3, "max_iter": 70},
+            {"hidden_layer_sizes": (9,), "alpha": 0.3, "max_iter": 70},
+        ),
+    ],
+)
+def test_settings_from_the_grid_reach_the_model(name, settings, expected):
+    model = make_model(name, settings, random_state=5)
+    if name in ("logistic_regression", "mlp"):
+        model = model[-1]  # the first step is the scaler
+    parameters = model.get_params()
+    assert {key: parameters[key] for key in expected} == expected
+    assert parameters["random_state"] == 5
+
+
 # --- Matrix P ---
 
 
