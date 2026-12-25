@@ -205,6 +205,19 @@ def test_seeds_change_the_forecasts_and_not_the_settings(checks):
     assert all(result.settings.config.seed == 3 for result in check.results)
 
 
+def test_means_over_the_seeds_are_means_of_errors_and_movements(checks):
+    check = checks[CHOSEN_AGAIN]
+    rows = nba_check.mean_rows(check)
+    assert len(rows) == len(check.main.main_rows)
+    first, second = check.results
+    step = first.step
+    row = next(r for r in rows if r[3] == str(step.method))
+    assert row[4:6] == pytest.approx(
+        [first.error(step), (first.error(step) + second.error(step)) / 2]
+    )
+    assert row[8] == pytest.approx((first.movement(step) + second.movement(step)) / 2)
+
+
 def test_excess_of_synthetic_settings(result):
     excess = result.synthetic_excess(0.001)
     assert {name for name, _ in excess} == set(TUNED)
@@ -313,6 +326,7 @@ def test_tables_of_several_seeds(run_main, tables, outputs):
     files = {name.replace("\\", "/"): text for name, text in run_main(tables, 2).items()}
     for variant in (KEPT, CHOSEN_AGAIN):
         assert f"seeds/{variant}/methods.csv" in files
+    assert "seeds/means.csv" in files
     answers = list(csv.reader(files["answers.csv"].decode("utf-8-sig").splitlines()))
     assert [row[0] for row in answers[1:]] == ["3", "4"]
     forecasts = list(csv.reader(files["forecasts/seed_4.csv"].decode().splitlines()))

@@ -39,7 +39,7 @@ from adaptive_fusion.config import (
     load_nba_settings,
 )
 from adaptive_fusion.elec2_seed_check import CHOSEN_AGAIN, KEPT, SeedCheck, compare_seeds
-from adaptive_fusion.fusion_check import FIXED, SHARE, WITH, Key, write_tables
+from adaptive_fusion.fusion_check import EQUAL, FIXED, SHARE, WITH, Key, write_tables
 from adaptive_fusion.nba_absences import (
     AbsenceReport,
     Estimate,
@@ -352,6 +352,21 @@ def answer_rows(check: SeedCheck, index: np.ndarray, absences: AbsenceReport) ->
         rows[-1] += ["tak" if answer else "nie", str(result.step.method)]
         rows[-1] += [f"{sum(value <= 1 for value in accurate)} z {len(accurate)}"]
         rows[-1] += [", ".join(order), drift_verdict(absences.chance, bool(order))]
+        # Fixed weights may lose only because they were learned badly. Equal weights show this.
+        rows[-1] += result.difference(result.step, Key(WITH, EQUAL))
+    return rows
+
+
+def mean_rows(check: SeedCheck) -> list[list]:
+    """Average the errors and the movement of the weights over the seeds, not the forecasts."""
+    rows = []
+    for row in check.main.main_rows:
+        errors = check.errors(row.key)
+        movements = np.array([result.movement(row.key) for result in check.results])
+        rows.append([row.method, row.choice, row.source, str(row.key.method)])
+        rows[-1] += [float(errors[0]), float(errors.mean()), float(errors.std(ddof=1))]
+        rows[-1] += [float(movements[0]), float(movements.mean())]
+        rows[-1].append(float(check.differences(row.key).mean()))
     return rows
 
 
@@ -514,6 +529,19 @@ def main(
     if n_seeds > 1:
         for variant in (KEPT, CHOSEN_AGAIN):
             elec2_seed_check.save_tables(checks[variant], output_dir / "seeds" / variant)
+        header_of_means = [
+            "metoda",
+            "ustawienie wybrane jako",
+            "wybrane na",
+            "ustawienie",
+            "Brier Score, główne ziarno",
+            "średni Brier Score",
+            "odchylenie standardowe między ziarnami",
+            "ruch wag, główne ziarno",
+            "średni ruch wag",
+            "średnia różnica względem stałego kroku",
+        ]
+        write_tables({"means.csv": (header_of_means, mean_rows(again))}, output_dir / "seeds")
         print(f"{elec2_seed_check.summary(again)}\n")
 
     # Only now, after all forecasts, are the player rows read.
@@ -534,16 +562,20 @@ def main(
             ["ziarno", "liczba modeli lepszych od obu stałych prognoz", "te modele"]
             + ["czy zmienianie wag było potrzebne", "najlepszy stały krok"]
             + ["metody, w których ustawienie z danych syntetycznych traci najwyżej 1 deltę"]
-            + ["pary modeli z inną kolejnością", "absencje wewnątrz sezonów"],
+            + ["pary modeli z inną kolejnością", "absencje wewnątrz sezonów"]
+            + ["najlepszy stały krok minus równe wagi"]
+            + ["przybliżony przedział 95%, od", "przybliżony przedział 95%, do"],
             answers,
         ),
     }
     write_tables(tables, output_dir)
     save_absence_figure(absences.batches, first_batch, output_dir)
     print(absence_summary(absences))
-    print("\nOdpowiedzi dla każdego ziarna (lepsze modele, zmienianie wag, ustawienia, absencje):")
-    for seed, _, better, needed, _, good, _, verdict in answers:
-        print(f"  {seed}: {better or 'żaden'}; {needed}; {good}; {verdict}")
+    print("\nOdpowiedzi dla każdego ziarna (lepsze modele, zmienianie wag, ustawienia, absencje,")
+    print("najlepszy stały krok minus równe wagi x 1000):")
+    for seed, _, better, needed, _, good, _, verdict, *change in answers:
+        values = _estimate(Estimate(*change), 2, 1000)
+        print(f"  {seed}: {better or 'żaden'}; {needed}; {good}; {verdict}; {values}")
     print(f"\nTabele i wykresy: {output_dir}")
     seconds = f"{time.perf_counter() - start:.0f}"
     print(f"Czas: {seconds} s (procesy działające równolegle: {workers})")
