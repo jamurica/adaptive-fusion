@@ -1153,7 +1153,8 @@ Błąd w każdym scenariuszu:
 
 `no_drift` i `unused_feature` dają dla każdej metody te same liczby, bo modele nie dostają zmienionej cechy $x_5$. Przypadek
 „nic się nie zmienia” ma więc w średniej z ośmiu scenariuszy wagę 2/8, a każdy inny 1/8. Sprawdziliśmy, co się stanie, gdy
-policzymy go raz. Ustawienia metod są te same co wyżej, a różnica to błąd metody minus błąd stałego kroku, razy 1000:
+policzymy go raz. Ustawienia metod są te same co wyżej, wybrane na ośmiu scenariuszach. Nie stroimy ich od nowa. Różnica to błąd
+metody minus błąd stałego kroku, razy 1000:
 
 | Metoda | 8 scenariuszy | Ziarna z mniejszym błędem | Ocena | 7 scenariuszy | Ziarna z mniejszym błędem | Ocena |
 |---|---|---|---|---|---|---|
@@ -1270,8 +1271,9 @@ danych.
 - Każda metoda dostaje jedno ustawienie, wspólne dla wszystkich scenariuszy i zamrożone przed testem.
 - **W końcowych eksperymentach obok głównego wyniku z ośmiu scenariuszy zawsze podajemy wynik z siedmiu**, w którym
   `no_drift` i `unused_feature` liczą się razem jako jeden przypadek. Oba [dają te same liczby](#spokojny-przypadek-liczy-się-podwójnie).
-  Gdy wnioski się różnią, piszemy o tym wprost. Zasadę przyjęto po audycie kodu i po obejrzeniu wyników na ziarnach
-  rozwojowych, ale przed użyciem ziaren testowych 5000-5099.
+  Ustawienia metod są w obu wynikach te same: wybrane na ośmiu scenariuszach i zamrożone. Dla siedmiu scenariuszy nie
+  stroimy ich od nowa, zmienia się tylko średnia. Gdy wnioski się różnią, piszemy o tym wprost. Zasadę przyjęto
+  po audycie kodu i po obejrzeniu wyników na ziarnach rozwojowych, ale przed użyciem ziaren testowych 5000-5099.
 
 **Dlaczego nie oceniamy paczek 80-119.** Każda metoda zaczyna od równych wag. Ocena tych paczek nagradzałaby
 głównie szybki start, a nie dobrą reakcję na zmianę.
