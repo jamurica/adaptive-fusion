@@ -58,8 +58,10 @@ class FixedOptimisedWeights(WeightingMethod):
 def past_class_share(stream: Stream, training_labels: np.ndarray, config: Config) -> np.ndarray:
     """Forecast every batch with the share of class 1 among all labels known at that moment.
 
-    The labels of the training period are known from the start. No models, weights or correction
-    are used. The order is the same as in prequential.run: predict first, then learn the labels.
+    training_labels are the labels of the training period that are known at the start of the Stream.
+    When the labels are late, its last batches are missing and are not added later. No models,
+    weights or correction are used. The order is the same as in prequential.run: predict first, then
+    learn the labels.
     """
     training_labels = np.asarray(training_labels)
     if training_labels.size == 0:

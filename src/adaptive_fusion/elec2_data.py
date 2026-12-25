@@ -72,7 +72,9 @@ def elec2_periods(
     """Return the periods of data with n_batches batches.
 
     The first 1 + label_delay batches have no full history of prices, so they are not used for
-    training. The boundaries are given directly: split_periods would round 0.4 * 944 = 377.6 up.
+    training. Neither are the last label_delay ones, because their labels are not known at the start
+    of the Stream. The boundaries are given directly: split_periods would round 0.4 * 944 = 377.6
+    up.
     """
     return Periods(
         n_rows=n_batches * DAY,
@@ -81,6 +83,7 @@ def elec2_periods(
         tuning_batch=settings.tuning_batch,
         test_batch=settings.test_batch,
         first_training_batch=1 + label_delay,
+        label_delay=label_delay,
     )
 
 

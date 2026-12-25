@@ -124,9 +124,12 @@ class PreviousLabel:
     up_after_up: float
 
 
-def previous_label_forecasts(y: np.ndarray, periods: Periods, label_delay: int) -> PreviousLabel:
-    """Forecast with the last label known at every row: the one from row i - 1 - 48k."""
-    lag = 1 + DAY * label_delay
+def previous_label_forecasts(y: np.ndarray, periods: Periods) -> PreviousLabel:
+    """Forecast with the last label known at every row: the one from row i - 1 - 48k.
+
+    k is the delay of the labels.
+    """
+    lag = 1 + DAY * periods.label_delay
     previous = np.concatenate([np.full(lag, -1), y[:-lag]])  # -1: there is no earlier label
     seen, labels = previous[periods.training], y[periods.training]
     shares = np.array([labels[seen == value].mean() for value in (0, 1)])

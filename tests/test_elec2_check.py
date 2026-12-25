@@ -233,6 +233,24 @@ def test_late_labels_go_through_the_whole_check(data):
         assert np.all(late.runs[late.step].weights[:3] == 0.25)
 
 
+def test_nothing_depends_on_training_labels_that_are_not_revealed_yet(data, result):
+    # With a delay of 2 batches the labels of batches 14 and 15 are unknown when batch 16, the first
+    # one of the Stream, is predicted.
+    settings = replace(SETTINGS, config=replace(SETTINGS.config, label_delay=2))
+    row = 14 * DAY
+    price, demand, y = data.price.copy(), data.demand.copy(), data.y.copy()
+    price[row:], demand[row:], y[row:] = 3 * price[row:] + 1, demand[row:] + 7, 1 - y[row:]
+    changed = replace(data, price=price, demand=demand, y=y)
+    before, after = (run_base_models(d, settings, result.version) for d in (data, changed))
+    assert (after.scores, after.chosen) == (before.scores, before.chosen)
+    assert after.previous.up_after_up == before.previous.up_after_up
+    assert after.previous.up_after_down == before.previous.up_after_down
+    assert after.class_share[0] == before.class_share[0]
+    # The first row knows only values from batch 13 and earlier, so it shows the models themselves.
+    np.testing.assert_array_equal(after.stream.P[0], before.stream.P[0])
+    assert not np.array_equal(after.stream.P[1], before.stream.P[1])
+
+
 # --- Small calculations ---
 
 

@@ -213,7 +213,7 @@ def run_base_models(
         chosen=chosen,
         unfinished=unfinished + sum(count for _, count in results),
         stream=stream,
-        previous=previous_label_forecasts(data.y, periods, delay),
+        previous=previous_label_forecasts(data.y, periods),
         class_share=past_class_share(stream, models.y_training, settings.config),
     )
 

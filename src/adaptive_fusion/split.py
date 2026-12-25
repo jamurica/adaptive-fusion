@@ -11,6 +11,9 @@ class Periods:
 
     Every property that returns a slice can be used directly to index rows. Only the last batch of
     the data may be shorter than batch_size.
+
+    When the labels are late, the labels of the last batches before the Stream are not known at its
+    start. Nothing is learned from these batches: they belong to no period.
     """
 
     n_rows: int
@@ -19,6 +22,22 @@ class Periods:
     tuning_batch: int  # first batch after the training period
     test_batch: int
     first_training_batch: int = 0  # later if the first batches have no complete features
+    label_delay: int = 0  # this many last batches of the training period are left out
+
+    def __post_init__(self):
+        if self.label_delay < 0:
+            raise ValueError(f"label_delay must not be negative, got {self.label_delay}")
+        if self._end_of_training <= self.validation_batch:
+            raise ValueError(
+                f"no training batches are left for the validation: it starts at batch "
+                f"{self.validation_batch}, but with label_delay {self.label_delay} only the labels "
+                f"of batches before {self._end_of_training} are known"
+            )
+
+    @property
+    def _end_of_training(self) -> int:
+        """First batch whose labels are not known when the first batch of the Stream comes."""
+        return self.tuning_batch - self.label_delay
 
     def _rows(self, first_batch: int, end_batch: int | None = None) -> slice:
         end = self.n_rows if end_batch is None else end_batch * self.batch_size
@@ -26,7 +45,7 @@ class Periods:
 
     @property
     def training(self) -> slice:
-        return self._rows(self.first_training_batch, self.tuning_batch)
+        return self._rows(self.first_training_batch, self._end_of_training)
 
     @property
     def fitting(self) -> slice:
@@ -36,7 +55,7 @@ class Periods:
     @property
     def validation(self) -> slice:
         """Last part of the training period: the fitted models are compared here."""
-        return self._rows(self.validation_batch, self.tuning_batch)
+        return self._rows(self.validation_batch, self._end_of_training)
 
     @property
     def tuning(self) -> slice:
@@ -67,10 +86,13 @@ def _count_batches(n_rows: int, batch_size: int) -> int:
     return -(-n_rows // batch_size)
 
 
-def split_periods(n_rows: int, batch_size: int, settings: SplitSettings) -> Periods:
+def split_periods(
+    n_rows: int, batch_size: int, settings: SplitSettings, label_delay: int = 0
+) -> Periods:
     """Divide n_rows into periods that start at batch boundaries.
 
-    A boundary that does not fall on a whole batch is moved to the nearest one.
+    A boundary that does not fall on a whole batch is moved to the nearest one. label_delay does not
+    move the boundaries: it only leaves out the last batches of the training period.
     """
     if n_rows < 1 or batch_size < 1:
         raise ValueError(f"n_rows and batch_size must be at least 1, got {n_rows} and {batch_size}")
@@ -88,4 +110,6 @@ def split_periods(n_rows: int, batch_size: int, settings: SplitSettings) -> Peri
     for name, length in lengths.items():
         if length < 1:
             raise ValueError(f"the {name} period is empty: there are only {n_batches} batches")
-    return Periods(n_rows, batch_size, validation_batch, tuning_batch, test_batch)
+    return Periods(
+        n_rows, batch_size, validation_batch, tuning_batch, test_batch, label_delay=label_delay
+    )

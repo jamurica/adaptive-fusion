@@ -79,7 +79,8 @@ class Settings:
     @property
     def periods(self):
         n_rows = self.synthetic.n_batches * self.synthetic.batch_size
-        return split_periods(n_rows, self.synthetic.batch_size, self.split)
+        delay = self.config.label_delay
+        return split_periods(n_rows, self.synthetic.batch_size, self.split, delay)
 
 
 def load_settings(path: Path) -> Settings:

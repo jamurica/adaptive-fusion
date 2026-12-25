@@ -72,7 +72,10 @@ def test_periods_have_377_189_and_378_batches_in_order_without_overlap():
 
 def test_batches_without_history_are_left_out_of_training_when_labels_are_late():
     periods = elec2_periods(SETTINGS, SPLIT, label_delay=2, n_batches=566)
-    assert periods.training == slice(3 * DAY, 377 * DAY)
+    # At the end the labels of batches 375 and 376 are not revealed before batch 377 is predicted.
+    assert periods.training == slice(3 * DAY, 375 * DAY)
+    assert periods.validation == slice(283 * DAY, 375 * DAY)
+    assert periods.after_training.start == 377 * DAY
     assert periods.test == slice(N_LOADED, N_LOADED)  # empty
 
 

@@ -214,7 +214,7 @@ def test_previous_label_matches_a_hand_calculation():
     y = np.zeros(3 * DAY, dtype=int)
     y[[50, 51, 52, 60]] = 1
     y[[96, 97]] = 1
-    result = previous_label_forecasts(y, Periods(144, DAY, 1, 2, 3, first_training_batch=1), 0)
+    result = previous_label_forecasts(y, Periods(144, DAY, 1, 2, 3, first_training_batch=1))
     # In rows 48-95 four rows follow a 1 (51, 52, 53, 61), and two of them are 1.
     assert result.up_after_up == pytest.approx(2 / 4)
     # The other 44 rows follow a 0, and two of them are 1 (50 and 60).
@@ -226,29 +226,30 @@ def test_previous_label_matches_a_hand_calculation():
 
 
 def test_previous_label_with_late_labels_matches_a_hand_calculation():
-    # The delay is 2, so row i knows the label of row i - 97. Training: batch 3, tuning: batch 4.
-    y = np.zeros(5 * DAY, dtype=int)
+    # The delay is 2, so row i knows the label of row i - 97. Training: batches 3-5, but the labels
+    # of batches 4 and 5 are not known yet when batch 6, the only tuning batch, is predicted.
+    y = np.zeros(7 * DAY, dtype=int)
     y[[47, 50]] = 1  # seen by rows 144 and 147, the first and the fourth row of batch 3
     y[[144, 150]] = 1
-    y[95] = 1  # seen by row 192, the first row of batch 4
-    result = previous_label_forecasts(y, Periods(240, DAY, 3, 4, 5, first_training_batch=3), 2)
+    y[191] = 1  # the last row of batch 3, seen by row 288, the first row of batch 6
+    y[200:280] = 1  # not revealed yet, so it must not change the shares
+    periods = Periods(336, DAY, 3, 6, 7, first_training_batch=3, label_delay=2)
+    result = previous_label_forecasts(y, periods)
     assert result.up_after_up == pytest.approx(1 / 2)  # of rows 144 and 147 only 144 is 1
-    assert result.up_after_down == pytest.approx(1 / 46)  # row 150 among the other 46 rows
+    assert result.up_after_down == pytest.approx(2 / 46)  # rows 150 and 191 of the other 46
     np.testing.assert_array_equal(result.repeated[:3], [1, 0, 0])
-    assert result.probability[:2] == pytest.approx([1 / 2, 1 / 46])
+    assert result.probability[:2] == pytest.approx([1 / 2, 2 / 46])
 
 
 @pytest.mark.parametrize("label_delay", [0, 2])
 def test_previous_label_uses_only_known_labels(label_delay):
-    periods = Periods(8 * DAY, DAY, 4, 5, 8, first_training_batch=1 + label_delay)
-    before = previous_label_forecasts(DATA.y, periods, label_delay)
-    row = 6 * DAY + 5
+    # Tuning starts at batch 6, when the labels are known up to batch 5 - label_delay.
+    periods = Periods(8 * DAY, DAY, 1, 6, 8, 1 + label_delay, label_delay)
+    before = previous_label_forecasts(DATA.y, periods)
+    row = (6 - label_delay) * DAY + 5
     y = DATA.y.copy()
     y[row:] = 1 - y[row:]
-    after = previous_label_forecasts(y, periods, label_delay)
-    changed = np.flatnonzero(before.repeated != after.repeated) + 5 * DAY
+    after = previous_label_forecasts(y, periods)
+    changed = np.flatnonzero(before.repeated != after.repeated) + 6 * DAY
     assert (after.up_after_up, after.up_after_down) == (before.up_after_up, before.up_after_down)
-    if label_delay == 0:
-        assert changed[0] == row + 1
-    else:
-        assert len(changed) == 0  # the labels would be known only after the end of the data
+    assert changed[0] == row + 1 + DAY * label_delay

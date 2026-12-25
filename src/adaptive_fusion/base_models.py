@@ -152,7 +152,10 @@ def fit_models(
     chosen: dict[str, dict],
     seed: int,
 ) -> BaseModels:
-    """Fit every model with its chosen setting on the whole training period."""
+    """Fit every model with its chosen setting on the whole training period.
+
+    When the labels are late, its last batches are left out, see Periods.
+    """
     X, y = _checked_data(X, y, periods)
     X_training, y_training = X[periods.training], y[periods.training]
     columns = tuple(feature_columns)

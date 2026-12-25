@@ -52,14 +52,17 @@ def models(data):
 # --- Leakage ---
 
 
-def check_no_leakage(train_function, data):
-    """Change all X and y after the training period: nothing that was learned may change."""
+def check_no_leakage(train_function, data, periods=PERIODS, first_changed=160):
+    """Change all X and y from one row on: nothing that was learned may change.
+
+    Without a delay of the labels this is the first row after the training period.
+    """
     probe = np.random.default_rng(1).normal(size=(50, 5))
     X, y = data.X.copy(), data.y.copy()
-    X[PERIODS.after_training] = 3 * X[PERIODS.after_training] + 10
-    y[PERIODS.after_training] = 1 - y[PERIODS.after_training]
+    X[first_changed:] = 3 * X[first_changed:] + 10
+    y[first_changed:] = 1 - y[first_changed:]
 
-    arguments = (data.model_columns, PERIODS, SMALL_GRIDS, SEED, probe)
+    arguments = (data.model_columns, periods, SMALL_GRIDS, SEED, probe)
     scores, chosen, P = train_function(data.X, data.y, *arguments)
     new_scores, new_chosen, new_P = train_function(X, y, *arguments)
 
@@ -70,6 +73,19 @@ def check_no_leakage(train_function, data):
 
 def test_nothing_learned_depends_on_rows_after_training(data):
     check_no_leakage(train_and_predict, data)
+
+
+def test_nothing_learned_depends_on_labels_that_are_not_revealed_yet(data):
+    # With a delay of 2 batches the labels of batches 14 and 15 are unknown when batch 16, the first
+    # one of the Stream, is predicted.
+    periods = split_periods(400, 10, SMALL_SPLIT, label_delay=2)
+    check_no_leakage(train_and_predict, data, periods, first_changed=140)
+    # Batch 13 is known, so it does matter.
+    with pytest.raises(AssertionError, match="depend on later rows"):
+        check_no_leakage(train_and_predict, data, periods, first_changed=130)
+    models = fit_models(data.X, data.y, data.model_columns, periods, CHOSEN, SEED)
+    assert len(models.y_training) == 140
+    assert len(build_stream(models, data.X, data.y).y) == 240
 
 
 def test_leakage_check_catches_a_scaler_fitted_on_all_rows(data):

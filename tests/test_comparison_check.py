@@ -257,6 +257,12 @@ def test_methods_fitted_once_do_not_see_the_scored_batches():
             assert not np.array_equal(fused(key, batch, batch + 1)[80:], before[80:]), key
 
 
+def test_the_delay_of_the_labels_shortens_the_training_on_artificial_data():
+    late = replace(SETTINGS, config=replace(SETTINGS.config, label_delay=2))
+    assert SETTINGS.periods.training == slice(0, 160)
+    assert late.periods.training == slice(0, 140)
+
+
 # --- The whole comparison on small data ---
 
 

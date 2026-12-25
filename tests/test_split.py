@@ -69,3 +69,27 @@ def test_training_may_start_after_the_first_batches():
     assert periods.fitting == slice(20, 300)
     assert periods.validation == slice(300, 400)
     assert periods.after_training == slice(400, 1000)
+
+
+def test_batches_with_unrevealed_labels_are_left_out_of_learning():
+    # When batch 80 is predicted, the labels are known only up to batch 77.
+    periods = split_periods(10_000, 50, SHARES, label_delay=2)
+    assert periods.training == slice(0, 78 * 50)
+    assert periods.fitting == slice(0, 60 * 50)
+    assert periods.validation == slice(60 * 50, 78 * 50)
+    # The other periods start where they started without a delay.
+    without = split_periods(10_000, 50, SHARES)
+    for name in ("tuning", "test", "after_training"):
+        assert getattr(periods, name) == getattr(without, name)
+
+
+@pytest.mark.parametrize(
+    ("label_delay", "message"),
+    [
+        (20, "no training batches are left for the validation: it starts at batch 60"),
+        (-1, "label_delay must not be negative"),
+    ],
+)
+def test_impossible_delay_is_rejected(label_delay, message):
+    with pytest.raises(ValueError, match=message):
+        split_periods(10_000, 50, SHARES, label_delay=label_delay)
