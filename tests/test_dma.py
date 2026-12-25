@@ -68,6 +68,21 @@ def test_weights_of_the_next_batch_are_flattened_after_the_added_constant():
     np.testing.assert_allclose(result.weights[1], np.sqrt(state) / np.sqrt(state).sum())
 
 
+def test_the_forecast_after_a_batch_uses_the_alpha_chosen_for_that_batch():
+    stream = Stream(P=[[0.8, 0.6]] * 3, y=[1, 0, 1], X=np.zeros((3, 1)))
+    method = DynamicModelAveraging(0.5, switching=True)
+    weights = run(stream, method, NoCorrection(), Config(seed=0, batch_size=1)).weights
+    # Equal weights are a tie, so nothing is forgotten and the next weights are not flattened.
+    first = np.array([0.8 / 1.4 + 0.0005, 0.6 / 1.4 + 0.0005]) / 1.001
+    np.testing.assert_allclose(weights[1], first)
+    # Label 0 has the evidence 0.2 * 0.571 + 0.4 * 0.429 = 0.286 without forgetting. After
+    # flattening to (0.536, 0.464) it is 0.293, so the past is flattened before and after it.
+    flat = np.sqrt(first) / np.sqrt(first).sum()
+    second = flat * [0.2, 0.4]
+    second = (second / second.sum() + 0.0005) / 1.001
+    np.testing.assert_allclose(weights[2], np.sqrt(second) / np.sqrt(second).sum())
+
+
 def test_no_weight_is_lost_even_after_a_hopeless_batch():
     P = np.tile([0.999, 0.001], (1000, 1))
     stream = Stream(P=P, y=np.ones(1000), X=np.zeros((1000, 1)))
