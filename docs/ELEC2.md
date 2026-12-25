@@ -506,7 +506,7 @@ Zapisuje tabele osobno, w `results/elec2_seeds/`, i trwa około 30 minut.
 | pobieranie, kontrola, kalendarz, wczytywanie | `elec2_data.py` | `tests/test_elec2_data.py` |
 | cechy i punkty odniesienia | `elec2_features.py` | `tests/test_elec2_features.py`: wyciek przy opóźnieniu 0 i 2, osobno dla cen, zapotrzebowania i etykiet; ręczne przykłady; ceny pomnożone przez 2 |
 | wybór ustawień | `setting_choice.py` | `tests/test_setting_choice.py` |
-| sprawdzenie i wykresy | `elec2_check.py`, `elec2_figures.py` | `tests/test_elec2_check.py`: zmiana okresu testowego niczego nie zmienia; $\delta$; zasada, kiedy zmienianie wag było potrzebne |
+| sprawdzenie i wykresy | `elec2_check.py`, `elec2_figures.py`, część wspólna z NBA: `real_check.py`, `real_figures.py` | `tests/test_elec2_check.py`: zmiana okresu testowego niczego nie zmienia; $\delta$; zasada, kiedy zmienianie wag było potrzebne |
 | odporność na ziarno modeli | `elec2_seed_check.py` | `tests/test_elec2_seed_check.py`: pierwsze ziarno daje główne wyniki; zmieniają się tylko prognozy RF i MLP; oba warianty; ręczny przykład rozrzutu i liczby ziaren |
 | stałość wyników | - | `tests/test_elec2_check.py`: całe sprawdzenie na małej, zmyślonej tabeli daje liczby zapisane w teście; to samo dla danych syntetycznych robi `tests/test_saved_results.py` |
 

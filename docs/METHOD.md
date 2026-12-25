@@ -1,14 +1,14 @@
 # Opis metody
 
-**Status: wersja robocza z 24 grudnia 2026, niepotwierdzona przez promotorkę.**
+**Status: wersja robocza z 25 grudnia 2026, niepotwierdzona przez promotorkę.**
 Ten dokument jest aktualną specyfikacją projektu. Temat, zakres i pytania badawcze pochodzą z koncepcji
 pracy (dokument poza repozytorium).
 
 Gotowe są rama do oceny metod (patrz [README](../README.md)), generator
 [danych syntetycznych](#dane-syntetyczne), [modele bazowe](#modele-bazowe-i-podział-w-czasie),
 [korekta kalibracji](#4-korekta-kalibracji), [stały krok i proste punkty
-odniesienia](#stały-krok-i-punkty-odniesienia) oraz [pięć metod porównawczych](#metody-porównawcze). Pierwszy zbiór
-rzeczywisty, Elec2, i wyniki na jego okresie strojenia opisuje [osobny dokument](ELEC2.md). Autorska część
+odniesienia](#stały-krok-i-punkty-odniesienia) oraz [pięć metod porównawczych](#metody-porównawcze). Dwa zbiory
+rzeczywiste i wyniki na ich okresach strojenia opisują osobne dokumenty: [Elec2](ELEC2.md) i [NBA](NBA.md). Autorska część
 algorytmu, czyli sygnały, propozycja z kilku kroków i bramka, nie jest jeszcze zaimplementowana ani sprawdzona
 eksperymentalnie.
 
@@ -404,6 +404,19 @@ ocena używa innych ziaren. Szczegóły są w [zasadach strojenia](#zasady-stroj
 Strumień (`Stream`) zaczyna się po okresie uczenia, więc numeruje paczki od nowa: paczka 150 pełnych danych
 to paczka 70 strumienia.
 
+### Paczki różnej wielkości
+
+Na danych syntetycznych i na Elec2 wszystkie paczki są równe. Na [NBA](NBA.md#podział) paczka to całe dni z co najmniej
+50 meczami, więc wielkości się różnią. Obowiązują wtedy trzy zasady:
+
+- metody i korekta liczą **obserwacje, a nie paczki**: suma strat w oknie jest dzielona przez liczbę jego obserwacji,
+- błąd, różnice między metodami i $\delta$ to średnie po obserwacjach, więc większa paczka waży więcej. W każdym losowaniu bloków
+  suma strat jest dzielona przez wylosowaną liczbę obserwacji,
+- okno, zapominanie i krok działają **raz na paczkę**, a ruch wag to zwykła suma po paczkach.
+
+**Przykład.** Paczki mają 2 i 4 obserwacje, a ich średnie błędy to 0,1 i 0,4. Błąd wynosi $(2 \cdot 0{,}1 + 4 \cdot 0{,}4)/6 = 0{,}3$,
+a nie 0,25. Przy równych paczkach obie średnie są takie same.
+
 ### Opóźnione etykiety a okres uczenia
 
 Gdy etykiety przychodzą z opóźnieniem $k$ paczek (`label_delay`), na początku strumienia nie znamy jeszcze etykiet ostatnich
@@ -411,7 +424,8 @@ $k$ paczek okresu uczenia. **Dlatego nic, czego uczymy się w okresie uczenia, n
 
 - końcowe uczenie modeli bazowych, razem ze skalowaniem cech, kończy się $k$ paczek wcześniej,
 - walidacja, na której wybieramy ustawienia modeli, też kończy się $k$ paczek wcześniej; jej początek się nie zmienia,
-- udziały klas z okresu uczenia są liczone bez tych paczek. Dotyczy to też P(UP) przy znanej poprzedniej etykiecie na Elec2.
+- udziały klas z okresu uczenia są liczone bez tych paczek. Dotyczy to też P(UP) przy znanej poprzedniej etykiecie na Elec2
+  i udziału wygranych gospodarzy na NBA.
 
 Pominięte paczki nie wracają później: nie wchodzą do strumienia ani do udziału klasy 1. Strumień zaczyna się w tym samym
 miejscu co bez opóźnienia. Gdyby dla walidacji nie została ani jedna paczka, program zatrzymuje się z komunikatem.
@@ -1258,7 +1272,7 @@ zablokować adaptację.
 
 ## Zasady strojenia
 
-**Status: wykonane dla stałego kroku i metod porównawczych na danych syntetycznych i na okresie strojenia Elec2, reszta
+**Status: wykonane dla stałego kroku i metod porównawczych na danych syntetycznych i na okresach strojenia Elec2 i NBA, reszta
 zaplanowana.** To wartości startowe i zasady wybrane przez autora pracy. **Nie pochodzą z literatury.** Część z nich zmieniono po
 wynikach na danych do strojenia, ale przed użyciem danych testowych, i jest to zaznaczone. Paczki są numerowane w pełnych
 danych.
@@ -1287,9 +1301,14 @@ głównie szybki start, a nie dobrą reakcję na zmianę.
 - Prawdziwe $p$ nie jest znane, więc błędem jest Brier Score prognozy po korekcie.
 - Metody uczone raz (stałe zoptymalizowane wagi i stacking) uczą się w okresie strojenia tylko na rozgrzewce. Inaczej byłyby
   oceniane na danych, które już widziały.
-- Ustawienia modeli bazowych są wybierane po Log Loss na ostatniej ćwiartce okresu uczenia.
+- Ustawienia modeli bazowych są wybierane po Log Loss na końcu okresu uczenia: na Elec2 na jego ostatniej ćwiartce, a na NBA
+  na całym ostatnim sezonie, 2018/19.
+- Przedziały 95% powstają z losowania bloków kolejnych paczek: po 10 na Elec2 i po 5 na NBA, gdzie paczek jest trzy razy mniej.
+  Na NBA podajemy też wyniki dla bloków po 3 i po 10.
+- **Końcowe wyniki na danych rzeczywistych podajemy jako średnią z 10 ziaren modeli bazowych.** Ustawienia modeli wybieramy
+  od nowa dla każdego ziarna. Uśredniamy błędy i ruch wag, a nie prognozy. Promotorka jeszcze tego nie potwierdziła.
 
-Podział i wyniki dla pierwszego zbioru są w dokumencie [Elec2](ELEC2.md).
+Podział i wyniki są w dokumentach [Elec2](ELEC2.md) i [NBA](NBA.md).
 
 ### Wybór ustawień do porównań
 
@@ -1330,8 +1349,8 @@ Koncepcja uznaje hipotezę za potwierdzoną, gdy spełnione są trzy warunki. �
 3. **Adaptacja:** w 20 paczkach po znanej zmianie błąd jest mniejszy niż przy stałym kroku, który zmienia wagi
    równie mocno jak bramka. Ten warunek się nie zmienił.
 
-**Hipotezę rozstrzygają tylko dane syntetyczne.** Warunek 3 wymaga znanego momentu zmiany, a na Elec2 go nie znamy. Wyniki
-z Elec2 pokazują warunki błędu i stabilności, każdy osobno, ale same nie potwierdzają hipotezy.
+**Hipotezę rozstrzygają tylko dane syntetyczne.** Warunek 3 wymaga znanego momentu zmiany, a na Elec2 i NBA go nie znamy.
+Wyniki z danych rzeczywistych pokazują warunki błędu i stabilności, każdy osobno, ale same nie potwierdzają hipotezy.
 
 **Hipotezę rozstrzyga tylko porównanie ze stałym krokiem.** Osobny wniosek, że sama bramka jest przydatna, wymaga spełnienia
 warunków 1 i 2 także względem **każdej** z metod DMA, QP-Bayes (w obu wersjach) i BOA. Błąd tuż po zmianie podajemy dla
@@ -1356,17 +1375,20 @@ bramki, wybierane jest to o najniższym błędzie.
 
 ### Kiedy zmienianie wag było potrzebne
 
-**Status: zaimplementowane w `elec2_check.py`.** Piszemy, że na danym zbiorze zmienianie wag było potrzebne, tylko gdy
+**Status: zaimplementowane w `real_check.py`, wspólnym dla Elec2 i NBA.** Piszemy, że na danym zbiorze zmienianie wag było potrzebne, tylko gdy
 spełnione są oba warunki:
 
 - najlepszy stały krok ma mniejszy błąd niż [stałe zoptymalizowane wagi](#punkty-odniesienia),
-- cały 95% przedział tej różnicy leży poniżej zera (losowanie bloków po 10 kolejnych paczek).
+- cały 95% przedział tej różnicy leży poniżej zera (losowanie bloków [kolejnych paczek](#dane-rzeczywiste)).
 
 Pojedynczy model i stałe wagi zawsze mają nieruchome wagi, więc sama stabilność niczego nie dowodzi. Liczy się dopiero tam,
 gdzie zmienianie wag było potrzebne albo gdzie bramka ma je powstrzymać bez straty.
 
 **Wynik na okresie strojenia Elec2:** dla cech „levels” tak, dla „relative” nie. Liczby i zastrzeżenia są w
 [dokumencie o Elec2](ELEC2.md#odpowiedzi).
+
+**Wynik na okresie strojenia NBA:** dla głównego ziarna nie, ale odpowiedź zależy od ziarna: „nie” w 4, „tak” w 6 z 10.
+Od równych wag stały krok nie jest wyraźnie lepszy [w żadnym z nich](NBA.md#odpowiedzi).
 
 ### Progi sygnału D
 
@@ -1396,7 +1418,7 @@ gdzie zmienianie wag było potrzebne albo gdzie bramka ma je powstrzymać bez st
   ustawienie na brzegu. Na Elec2 [znowu wygrały brzegi](ELEC2.md#metody-fuzji), a siatki zostają bez zmian.
 - **$r = 0$, $\xi = 0$ i $g = 1$ to naturalne granice, a nie brzegi.** Oznaczają brak zmian najlepszych wag albo brak
   zapominania, więc dalej już nic nie ma.
-- Te same siatki obowiązują na danych syntetycznych i na Elec2.
+- Te same siatki obowiązują na danych syntetycznych, na Elec2 i na NBA.
 - Promotorka jeszcze nowych siatek nie potwierdziła.
 
 Propozycja wewnątrz bramki nie jest strojona: ma okno 2 paczek i zapominanie 0,95. Żeby pokazać wpływ samej bramki,
@@ -1431,6 +1453,12 @@ w porównaniach podajemy też kilka stałych kroków z tymi samymi stałymi usta
    wersji Elec2. Najspokojniejszy stały krok ma tam ruch wag tylko około 0,3. Trzeba ustalić, jaki wniosek wolno wyciągnąć z danych rzeczywistych, na których nie da się sprawdzić
    warunku 3.
 9. **Cechy Elec2.** [Obu wersji cech](ELEC2.md#cechy-dwie-wersje) nie potwierdziła jeszcze promotorka.
+10. **Zasada „czy zmienianie wag było potrzebne”.** Porównuje stały krok tylko ze stałymi zoptymalizowanymi wagami. Gdy rozgrzewka
+    jest krótka, te wagi bywają gorsze od równych, więc „tak” może oznaczać złe stałe wagi, a nie korzyść ze zmieniania. Tak jest
+    [na NBA](NBA.md#odpowiedzi). Można dodać warunek, że stały krok ma być wyraźnie lepszy także od równych wag. To propozycja, zasada
+    na razie się nie zmienia.
+11. **Dane NBA.** Cech, podziału, średniej z 10 ziaren i [reguły dotyczącej absencji](NBA.md#reguła-odpowiedzi) nie potwierdziła
+    jeszcze promotorka. Trzeba też z nią omówić, jak pokazać wyniki zgodnie z [warunkami NBA.com](NBA.md#co-to-za-dane).
 
 ## Źródła
 

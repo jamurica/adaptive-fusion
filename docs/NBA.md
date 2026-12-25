@@ -150,6 +150,138 @@ suma po paczkach.
 - **udział wygranych gospodarzy w uczeniu**: stałe prawdopodobieństwo 0,5837,
 - **dotychczasowy udział klasy 1**: ten sam punkt co na Elec2, uaktualniany po każdej paczce.
 
+## Wyniki na okresie strojenia
+
+Wszystkie liczby dotyczą paczek 158-199. Główną miarą jest Brier Score, dodatkowymi Log Loss i trafność przy progu 0,5. Główne
+tabele pokazują ziarno 42 modeli bazowych, tak jak dla Elec2, a obok jest średnia z ziaren 42-51.
+
+**To 42 paczki z dwóch nietypowych sezonów, więc przedziały są szerokie, a wnioski wstępne.**
+
+### Modele bazowe
+
+Ustawienia wybrano po Log Loss na sezonie 2018/19, po uczeniu na 2014/15-2017/18. Potem modele nauczono na całym okresie uczenia
+i zamrożono.
+
+| Model | Wybrane ustawienie | Na brzegu siatki |
+|---|---|---|
+| LR | `C` = 1 | - |
+| RF | `min_samples_leaf` = 20, `max_features` = `sqrt` | `min_samples_leaf` |
+| XGB | `max_depth` = 2, 100 drzew | `max_depth`, liczba drzew |
+| MLP | 32 neurony, `alpha` = 1 | liczba neuronów, `alpha` |
+
+| Prognoza bez korekty | Brier Score | Log Loss | Trafność | Średni Brier Score z 10 ziaren |
+|---|---|---|---|---|
+| LR | 0,2289 | 0,6506 | 62,4% | 0,2289 |
+| RF | 0,2276 | 0,6470 | 62,5% | 0,2276 |
+| XGB | 0,2287 | 0,6493 | 62,5% | 0,2287 |
+| MLP | 0,2282 | 0,6492 | 62,2% | 0,2275 |
+| zawsze gospodarz | - | - | 54,5% | - |
+| lepszy bilans w tym sezonie | - | - | 62,1% | - |
+| udział wygranych gospodarzy w uczeniu | 0,2494 | 0,6921 | 54,5% | - |
+| dotychczasowy udział klasy 1 | 0,2488 | 0,6908 | 54,5% | - |
+
+Pojedynczy model wybrany z góry to MLP. Z korektą jest on też najlepszy po fakcie. Bez korekty najlepszy jest RF. Żaden model
+nie ma błędu poniżej 0,20, który kazałby szukać wycieku.
+
+### Metody fuzji
+
+\* Ustawienia z NBA wybrano i oceniono na tych samych paczkach, więc te błędy są lekko zaniżone. Ustawień z danych syntetycznych
+nie dobierano na NBA.
+
+† Te metody uczą się raz, na rozgrzewce (paczki 138-157).
+
+„Oba” oznacza, że ustawienie najdokładniejsze jest też najspokojniejsze. Różnica to Brier Score minus Brier Score
+najdokładniejszego stałego kroku, razy 1000 (minus: mniejszy błąd). W nawiasie jest **przybliżony** przedział 95% z losowania
+bloków po 5 paczek. Dwie ostatnie kolumny to średnie z 10 ziaren, przy tych samych ustawieniach metod.
+
+| Metoda | Ustawienie wybrane na | Ustawienie | Brier Score | Log Loss | Trafność | Ruch wag | Różnica x 1000 | Średni Brier Score | Średni ruch wag |
+|---|---|---|---|---|---|---|---|---|---|
+| stały krok | NBA*, oba | krok 1%, okno 32 | 0,2256 | 0,6427 | 63,4% | 0,16 | punkt odniesienia | 0,2253 | 0,19 |
+| stały krok | syntetyczne, najdokładniejsze | krok 10%, okno 2 | 0,2259 | 0,6432 | 63,5% | 7,24 | 0,26 [0,08; 0,45] | 0,2255 | 7,10 |
+| stały krok | syntetyczne, najspokojniejsze | krok 10%, okno 8 | 0,2258 | 0,6432 | 63,7% | 2,67 | 0,25 [-0,01; 0,53] | 0,2252 | 2,39 |
+| stacking† | NBA*, najdokładniejsze | wejście logity, C 0,01 | 0,2256 | 0,6427 | 63,4% | - | 0,01 [-0,16; 0,16] | 0,2254 | - |
+| stacking† | syntetyczne, najdokładniejsze | wejście logity, C 0,01 | 0,2256 | 0,6427 | 63,4% | - | 0,01 [-0,16; 0,16] | 0,2254 | - |
+| ważenie według straty | NBA*, najdokładniejsze | okno 32, potęga 10 | 0,2256 | 0,6427 | 63,3% | 0,14 | 0,02 [-0,10; 0,12] | 0,2254 | 0,15 |
+| ważenie według straty | syntetyczne, najdokładniejsze | okno 8, potęga 80 | 0,2259 | 0,6432 | 63,5% | 4,09 | 0,27 [0,18; 0,42] | 0,2255 | 4,25 |
+| DMA | NBA*, najdokładniejsze | zapominanie 0,5, przełączanie nie | 0,2257 | 0,6429 | 63,3% | 5,29 | 0,08 [-0,06; 0,21] | 0,2254 | 5,52 |
+| DMA | NBA*, najspokojniejsze | zapominanie 1, przełączanie nie | 0,2261 | 0,6435 | 63,3% | 3,18 | 0,46 [-0,28; 1,30] | 0,2260 | 2,96 |
+| DMA | syntetyczne, najdokładniejsze | zapominanie 0,9, przełączanie nie | 0,2261 | 0,6437 | 63,8% | 6,69 | 0,52 [0,09; 1,08] | 0,2259 | 7,37 |
+| DMA | syntetyczne, najspokojniejsze | zapominanie 1, przełączanie nie | 0,2261 | 0,6435 | 63,3% | 3,18 | 0,46 [-0,28; 1,30] | 0,2260 | 2,96 |
+| QP-Bayes | NBA*, najdokładniejsze | r 0,00001, s0 0,01 | 0,2257 | 0,6428 | 63,4% | 0,36 | 0,05 [-0,03; 0,11] | 0,2254 | 0,38 |
+| QP-Bayes | NBA*, najspokojniejsze | r 0, s0 0,01 | 0,2257 | 0,6428 | 63,4% | 0,35 | 0,06 [-0,02; 0,10] | 0,2254 | 0,36 |
+| QP-Bayes | syntetyczne, najdokładniejsze | r 0,01, s0 0,1 | 0,2259 | 0,6433 | 63,6% | 5,78 | 0,26 [-0,05; 0,56] | 0,2253 | 5,45 |
+| QP-Bayes | syntetyczne, najspokojniejsze | r 0,003, s0 0,1 | 0,2259 | 0,6432 | 63,6% | 3,56 | 0,25 [0,02; 0,49] | 0,2253 | 3,39 |
+| QP-Bayes, wagi nie widzą korekty | NBA*, najdokładniejsze | r 0,0001, s0 0,01 | 0,2256 | 0,6427 | 63,6% | 0,53 | 0,03 [-0,05; 0,08] | 0,2253 | 0,56 |
+| QP-Bayes, wagi nie widzą korekty | NBA*, najspokojniejsze | r 0, s0 0,01 | 0,2256 | 0,6428 | 63,4% | 0,38 | 0,04 [-0,03; 0,08] | 0,2254 | 0,39 |
+| QP-Bayes, wagi nie widzą korekty | syntetyczne, oba | r 0,01, s0 0,1 | 0,2258 | 0,6431 | 63,5% | 6,23 | 0,17 [-0,20; 0,50] | 0,2252 | 5,53 |
+| BOA | NBA*, najdokładniejsze | zapominanie 0,02, stały udział 0,02 | 0,2259 | 0,6434 | 63,8% | 3,42 | 0,33 [0,11; 0,64] | 0,2256 | 3,58 |
+| BOA | NBA*, najspokojniejsze | zapominanie 0, stały udział 0,02 | 0,2259 | 0,6434 | 63,8% | 2,85 | 0,34 [0,08; 0,68] | 0,2256 | 2,99 |
+| BOA | syntetyczne, najdokładniejsze | zapominanie 0,05, stały udział 0,02 | 0,2259 | 0,6434 | 63,6% | 4,29 | 0,34 [0,15; 0,63] | 0,2255 | 4,39 |
+| BOA | syntetyczne, najspokojniejsze | zapominanie 0,05, stały udział 0 | 0,2260 | 0,6434 | 63,6% | 4,37 | 0,35 [0,15; 0,65] | 0,2255 | 4,47 |
+| równe wagi | bez strojenia | - | 0,2256 | 0,6427 | 63,3% | 0,00 | 0,01 [-0,14; 0,13] | 0,2254 | 0,00 |
+| stałe zoptymalizowane wagi† | bez strojenia | - | 0,2257 | 0,6429 | 63,6% | 0,00 | 0,15 [-0,24; 0,55] | 0,2257 | 0,00 |
+| LR | bez strojenia | - | 0,2270 | 0,6459 | 62,6% | 0,00 | 1,40 [-0,27; 2,85] | 0,2270 | 0,00 |
+| RF | bez strojenia | - | 0,2261 | 0,6436 | 63,3% | 0,00 | 0,49 [-0,37; 1,45] | 0,2260 | 0,00 |
+| XGB | bez strojenia | - | 0,2269 | 0,6453 | 63,0% | 0,00 | 1,30 [0,24; 2,16] | 0,2269 | 0,00 |
+| MLP (wybrany z góry, najlepszy po fakcie) | bez strojenia | - | 0,2259 | 0,6436 | 62,8% | 0,00 | 0,34 [-0,40; 1,28] | 0,2253 | 0,00 |
+
+**Metody prawie się nie różnią.** Poza LR i XGB błąd każdej jest większy od błędu stałego kroku o mniej niż 1 $\delta$.
+
+**Margines $\delta$ (tymczasowy)** wynosi **0,0006768**. Zdecydowało 0,3% błędu równych wag, bo zysk stałego kroku względem nich
+jest prawie zerowy (0,000012).
+
+**Brzegi siatek.** Na brzegu leżą: stały krok (krok 1%, okno 32), ważenie według straty (okno 32, potęga 10) i DMA (zapominanie
+0,5). Siatek nie poszerzamy. Wszystkie dopasowania stackingu się zbiegły.
+
+**Korekta** zmniejsza błąd równych wag z 0,2273 do 0,2256, a stałego kroku tak samo.
+
+### Odpowiedzi
+
+**1. Czy modele bazowe są lepsze od punktów odniesienia?**
+
+- **Od stałych prognoz: tak.** Brier Score jest mniejszy o 0,020-0,022, a wszystkie przedziały leżą poniżej zera. Tak jest w 10 z 10
+  ziaren.
+- **Od zasady „zawsze gospodarz”: tak**, trafność jest większa o około 8 punktów procentowych.
+- **Od zasady „lepszy bilans”: nie widać tego.** Trafność jest większa tylko o 0,1-0,4 punktu procentowego, a przedziały zawierają
+  zero. Modele dają jednak prawdopodobieństwo, a ta zasada tylko nazwę zwycięzcy.
+
+**2. Czy zmienianie wag było potrzebne?** Według [zasady](METHOD.md#kiedy-zmienianie-wag-było-potrzebne) dla głównego ziarna
+**nie**: różnica między stałym krokiem a stałymi zoptymalizowanymi wagami to -0,15 [-0,55; 0,24] tysięcznych. Dla bloków po 3
+i po 10 paczek odpowiedź jest taka sama.
+
+**Ta odpowiedź zależy jednak od ziarna.** Gdy najlepszy stały krok wybieramy od nowa dla każdego ziarna, zasada mówi „nie” w 4,
+a „tak” w 6 z 10 ziaren. Przy stałym ustawieniu (krok 1%, okno 32) wychodzi 5 na 5.
+
+**Nawet „tak” nie znaczy tu, że zmienianie wag pomaga.** Stałe zoptymalizowane wagi uczą się tylko na 20 paczkach i w każdym
+z 10 ziaren mają większy błąd niż zwykłe równe wagi (o 0,10-0,66 tysięcznych). Stały krok wygrywa więc z wagami źle dobranymi. **Od
+równych wag nie jest wyraźnie lepszy w żadnym z 10 ziaren**: różnice to od -0,33 do 0,11 tysięcznych, a każdy przedział zawiera zero.
+To porównanie dodano po zobaczeniu wyników dla 10 ziaren. Nie zmienia ono zasady, ale pokazuje jej [słaby punkt](METHOD.md#sprawy-otwarte).
+
+**3. Czy ustawienia z danych syntetycznych są tu dobre? Tak.** Tracą do najlepszych ustawień tej samej metody mniej niż
+1 $\delta$, najwięcej DMA (0,6 $\delta$). W ziarnach 42-51 mieszczą się w tej granicy zawsze, poza DMA: najdokładniejsze ustawienie
+w 9, a najspokojniejsze w 6 z 10 ziaren. To łatwy sprawdzian, bo prawie wszystkie ustawienia dają tu podobny błąd. Poruszają one
+jednak wagami dużo mocniej: stały krok 7,24 albo 2,67 zamiast 0,16.
+
+**4. Czy absencje to dryf, czy szum? Nie da się rozstrzygnąć**, w 10 z 10 ziaren. Szczegóły są [niżej](#wyniki).
+
+### Ziarna modeli bazowych
+
+- RF i MLP zależą od ziarna, a LR i XGB nie. Największy rozrzut ma MLP bez korekty: odchylenie 0,0015, czyli 2,2 $\delta$.
+- Odchylenie błędu stałego kroku między ziarnami to 0,3 $\delta$.
+- Walidacja wybiera te same ustawienia modeli w 8 z 10 ziaren, licząc ziarno 42.
+- Dane są za każdym razem te same, więc zgodność ziaren nie znaczy, że wynik powtórzy się na innych sezonach.
+
+### Co to znaczy dla bramki
+
+- NBA to na razie przypadek, w którym bramka powinna **nie szkodzić**: zmienianie wag nie daje wyraźnego zysku.
+- Najspokojniejszy stały krok ma ruch wag 0,16, więc warunek stabilności wymagałby od bramki najwyżej 0,13. To bardzo trudne.
+
+### Ograniczenia
+
+- Okna metod i korekty przechodzą przez przerwę między sezonami. W nowym sezonie zespoły są inne, a okno nadal zawiera stare mecze.
+- Na początku okresu strojenia historia jest krótsza niż okno. Metody używają wtedy tego, co jest.
+- Ustawienia metod wybrano na tych samych paczkach, na których je oceniono.
+
 ## Absencje: dryf czy szum?
 
 ### Pytanie
@@ -198,6 +330,80 @@ Sprawdzamy trzy znaki:
 - $p$ to udział tasowań z wynikiem co najmniej takim jak w danych, przy czym prawdziwa kolejność liczy się jako jedno z tasowań.
 - **Paczek jest mało, więc brak istotności nie dowodzi szumu.**
 - Zmianę poziomu absencji **między sezonami** opisujemy osobno, jako możliwy powolny dryf. Odpowiedź „szum” go nie wyklucza.
+
+### Wyniki
+
+**To opis, a nie dowód.** Zmiany w czasie liczymy na sezonach uczenia i strojenia, a błędy na 2152 meczach ocenianych, w których
+znamy indeks obu zespołów.
+
+**Znak 1: spełniony.** Wariancja średnich paczek wokół średniej sezonu to 0,00088, a po tasowaniu średnio 0,00010 ($p = 0{,}001$,
+czyli najmniejsze możliwe przy 1000 tasowań).
+
+**Znak 2: spełniony.** Autokorelacja sąsiednich paczek po odjęciu średniej sezonu to 0,69, a po tasowaniu średnio -0,05
+($p = 0{,}001$). Bez odejmowania średniej wynosi 0,83.
+
+**Znak 3: niespełniony.** W żadnej parze modeli kolejność nie zmienia się wyraźnie. Wszystkie 18 przedziałów zawiera zero:
+
+| Grupa | Większy z indeksów | Mecze | Stały krok | Równe wagi | LR | RF | XGB | MLP |
+|---|---|---|---|---|---|---|---|---|
+| mało absencji | do 0,17 | 718 | 0,2217 [0,2130; 0,2299] | 0,2216 [0,2131; 0,2299] | 0,2207 | 0,2211 | 0,2224 | 0,2196 |
+| średnio | 0,17-0,26 | 717 | 0,2275 [0,2164; 0,2445] | 0,2274 [0,2163; 0,2441] | 0,2306 | 0,2324 | 0,2332 | 0,2306 |
+| dużo absencji | od 0,26 | 717 | 0,2247 [0,2133; 0,2332] | 0,2248 [0,2135; 0,2333] | 0,2301 | 0,2266 | 0,2278 | 0,2298 |
+
+**Odpowiedź według reguły: nie da się rozstrzygnąć.** Absencje wyraźnie zmieniają się wewnątrz sezonów i sąsiednie paczki są do
+siebie podobne. Nie widać jednak, żeby zmieniały kolejność modeli, a tylko wtedy fuzja miałaby na czym zyskać.
+
+**Pozostałe wyniki:**
+
+- **Kierunek jest zgodny z oczekiwaniem.** Im więcej brakuje gospodarzom w porównaniu z gośćmi, tym rzadziej wygrywają, niż
+  zapowiadała prognoza: korelacja rang -0,08 [-0,11; -0,03]. Gdy więcej brakuje gościom, gospodarze wygrywają o 5,1 punktu
+  procentowego częściej, niż mówi prognoza [1,6; 7,8]. Gdy więcej brakuje gospodarzom, o 6,5 punktu rzadziej [3,2; 9,4]. Absencje
+  niosą więc informację, której modele nie mają.
+- **Błąd nie rośnie wyraźnie z absencjami.** Korelacja rang między średnim indeksem paczki a błędem równych wag to -0,16
+  [-0,41; 0,21].
+- **Przy większych absencjach stały krok porusza wagami słabiej, a nie mocniej**: -0,58 [-0,79; -0,18]. Przyczyny nie znamy. Cały ruch
+  wag jest tu bardzo mały (0,16), więc nie ma to praktycznego znaczenia.
+- **Indeks jednego zespołu** ma autokorelację 0,45 z następnym meczem, 0,12 po 5 meczach i 0,01 po 10. Część tej zależności jest
+  wbudowana, bo okna 10 meczów się nakładają.
+
+**Zmiana między sezonami, czyli możliwy powolny dryf.** Średni indeks rośnie od sezonu 2015/16:
+
+| Sezon | 2014/15 | 2015/16 | 2016/17 | 2017/18 | 2018/19 | 2019/20 | 2020/21 | 2021/22 |
+|---|---|---|---|---|---|---|---|---|
+| Średni indeks | 0,120 | 0,108 | 0,116 | 0,123 | 0,130 | 0,143 | 0,166 | 0,181 |
+
+Reguła tej zmiany nie ocenia. Największą średnią paczki, 0,33, ma paczka 186 (23-30 grudnia 2021).
+
+W jednorazowym rachunku, którego nie ma w repozytorium, znaki 1 i 2 były spełnione także bez sezonu 2021/22 i na samym
+okresie uczenia. Ujemny związek z ruchem wag był widoczny w obu ocenianych sezonach osobno.
+
+### Ograniczenia analizy absencji
+
+- **Indeks pokazuje tylko świeże absencje.** Gracz, którego nie ma dłużej niż 10 meczów, wypada z okna i przestaje się liczyć.
+- Gracz sprzedany do innego zespołu liczy się w starym zespole jak nieobecny, dopóki nie wypadnie z okna.
+- Jedna absencja dotyczy jednego zespołu, a paczka obejmuje całą ligę.
+- Ten sam zespół gra w paczce 3-4 razy, a tasowanie traktuje mecze jak niezależne. Znaki 1 i 2 mogą więc częściowo pochodzić
+  z dłuższych absencji w pojedynczych zespołach, a nie ze wspólnej zmiany w całej lidze.
+- Absencji nie dodajemy do cech, niezależnie od wyniku. Dwa dalsze kroki są [zaplanowane](ROADMAP.md#końcowe-eksperymenty-na-nba-dwa-dodatkowe-kroki).
+
+## Jak to powtórzyć
+
+```powershell
+.venv\Scripts\python -m adaptive_fusion.nba_data
+.venv\Scripts\python -m adaptive_fusion.nba_check
+```
+
+Drugie polecenie potrzebuje tabel z `comparison_check`. Na komputerze z 12 wątkami trwa około 5 minut, a z opcją `--seeds 1`
+niecałą minutę. Tabele i wykresy zapisuje w `results/nba/`.
+
+| Element | Miejsce | Testy |
+|---|---|---|
+| pobieranie, kontrola, paczki, okresy | `nba_data.py` | `tests/test_nba_data.py`: każdy rodzaj błędu; granice paczek; pliki testowe pozostają zamknięte |
+| cechy | `nba_features.py` | `tests/test_nba_features.py`: ręczny przykład; wyciek przy opóźnieniu 0 i 2; początek sezonu |
+| absencje | `nba_absences.py` | `tests/test_nba_absences.py`: ręczny przykład indeksu; dryf i szum na sztucznych danych; reguła odpowiedzi |
+| sprawdzenie | `nba_check.py`, `nba_figures.py`, część wspólna z Elec2: `real_check.py`, `real_figures.py` | `tests/test_nba_check.py`: zmiana sezonów testowych niczego nie zmienia; zmiana tabeli graczy nie zmienia prognoz ani wag |
+
+Testy używają zmyślonej ligi, więc działają bez internetu i bez pobranych plików.
 
 ## Pliki i sumy kontrolne
 

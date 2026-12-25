@@ -6,7 +6,7 @@ klasyfikatorów binarnych i dostosowuje ich wagi, gdy dane zmieniają się w cza
 ## Status
 
 **Gotowe są rama do oceny metod, dane syntetyczne, modele bazowe, korekta kalibracji, stały krok, pięć metod
-porównawczych i pierwszy zbiór rzeczywisty, Elec2. Autorskiego algorytmu z bramką jeszcze nie ma.**
+porównawczych i dwa zbiory rzeczywiste, Elec2 i NBA. Autorskiego algorytmu z bramką jeszcze nie ma.**
 
 | Element | Stan |
 |---|---|
@@ -19,15 +19,17 @@ porównawczych i pierwszy zbiór rzeczywisty, Elec2. Autorskiego algorytmu z bra
 | Brier Score, Log Loss, nadwyżka błędu i miara zmienności wag | zaimplementowane |
 | Dane syntetyczne: osiem scenariuszy ze znaną zmianą i prawdziwym prawdopodobieństwem | zaimplementowane i przetestowane |
 | Podział w czasie na uczenie, strojenie i test | zaimplementowany i przetestowany |
-| Modele bazowe: regresja logistyczna, Random Forest, XGBoost, MLP | zaimplementowane i przetestowane, uczone na danych syntetycznych i na Elec2 |
+| Modele bazowe: regresja logistyczna, Random Forest, XGBoost, MLP | zaimplementowane i przetestowane, uczone na danych syntetycznych, na Elec2 i na NBA |
 | Sprawdzenie, czy po zmianie relacji najlepszy jest inny model | [potwierdzone](docs/METHOD.md#sprawdzenie-czy-wagi-mają-na-co-reagować) na 10 ziarnach rozwojowych |
 | Sprawdzenie, czy mieszanka modeli bywa lepsza od najlepszego modelu | [potwierdzone](docs/METHOD.md#sprawdzenie-czy-mieszanka-modeli-jest-lepsza-od-najlepszego-modelu) w scenariuszu `concept_partial` na 10 ziarnach rozwojowych |
 | Sprawdzenie, czy zmienianie wag się opłaca | [na 10 ziarnach rozwojowych](docs/METHOD.md#sprawdzenie-czy-zmienianie-wag-się-opłaca): tak, gdy zmienia się relacja między cechami a etykietą; nie, gdy najlepszy model pozostaje ten sam |
 | Porównanie stałego kroku z tymi metodami | [na 10 ziarnach rozwojowych](docs/METHOD.md#sprawdzenie-stały-krok-na-tle-metod-porównawczych): DMA i QP-Bayes mają wyraźnie mniejszy średni błąd, o 4-5%; BOA i ważenie według straty nie różnią się wyraźnie; stacking jest gorszy. **Zastrzeżenie do DMA:** `no_drift` i `unused_feature` dają te same liczby, więc spokojny przypadek liczy się podwójnie. Liczony raz (siedem scenariuszy), przy tych samych ustawieniach metod, bez ponownego strojenia, daje dla DMA [brak wyraźnej różnicy](docs/METHOD.md#spokojny-przypadek-liczy-się-podwójnie). W końcowych eksperymentach [zawsze podamy oba wyniki](docs/METHOD.md#dane-syntetyczne-1) |
 | Algorytm adaptacyjny z bramką | tylko [opis](docs/METHOD.md), wersja robocza |
-| Strojenie metod fuzji | wykonane dla stałego kroku i metod porównawczych na danych syntetycznych i na okresie strojenia Elec2; dla bramki tylko [zasady](docs/METHOD.md#zasady-strojenia) |
+| Strojenie metod fuzji | wykonane dla stałego kroku i metod porównawczych na danych syntetycznych i na okresach strojenia Elec2 i NBA; dla bramki tylko [zasady](docs/METHOD.md#zasady-strojenia) |
 | Zbiór Elec2: pobieranie, kontrola danych, dwie wersje cech bez wycieku, podział | zaimplementowane i przetestowane, [opis](docs/ELEC2.md) |
 | Metody na Elec2 | [tylko na okresie strojenia](docs/ELEC2.md#wyniki-na-okresie-strojenia): z cechami „relative” modele bazowe mają mniejszy błąd niż prognoza z poprzedniej etykiety, a zmienianie wag nie było potrzebne; z cechami „levels” modele z nią przegrywają, a zmienianie wag było potrzebne; te odpowiedzi prawie nie zależą od [ziarna modeli bazowych](docs/ELEC2.md#odporność-na-ziarno-modeli-bazowych), ale wielkości różnic tak; okres testowy nieużyty |
+| Zbiór NBA: pobieranie, kontrola danych, cechy bez wycieku, paczki z całych dni, podział | zaimplementowane i przetestowane, [opis](docs/NBA.md) |
+| Metody na NBA | [tylko na okresie strojenia](docs/NBA.md#wyniki-na-okresie-strojenia): modele bazowe mają mniejszy błąd niż stałe prognozy, ale nie trafiają wyraźnie częściej niż zasada „wygra zespół z lepszym bilansem”; zmienianie wag nie daje wyraźnego zysku względem równych wag; nie da się rozstrzygnąć, czy [absencje graczy](docs/NBA.md#absencje-dryf-czy-szum) to dryf, czy szum; sezony testowe nieużyte |
 | Pozostałe dane rzeczywiste | brak |
 | Wyniki końcowych eksperymentów | brak |
 
@@ -39,7 +41,7 @@ Kolejne etapy opisuje [roadmapa](docs/ROADMAP.md).
 |---|---|---|
 | dane syntetyczne | główny | gotowy; metody sprawdzone na ziarnach rozwojowych |
 | Elec2 | główny | gotowy; metody sprawdzone na okresie strojenia |
-| NBA | główny | nierozpoczęty |
+| NBA | główny | gotowy; metody sprawdzone na okresie strojenia |
 | Bank Marketing | opcjonalny | nierozpoczęty |
 | BAF, z sześciu wariantów rozważane dwa: Base i V | opcjonalny | nierozpoczęty |
 
@@ -213,6 +215,36 @@ w głównym sprawdzeniu) i `chosen_again` (ustawienia modeli wybrane od nowa dla
 
 Dane, cechy, podział i wyniki omawia [osobny dokument](docs/ELEC2.md).
 
+## Zbiór NBA
+
+```powershell
+.venv\Scripts\python -m adaptive_fusion.nba_data
+.venv\Scripts\python -m adaptive_fusion.nba_check
+```
+
+Pierwsze polecenie raz pobiera z NBA.com sezony 2013/14-2025/26 do `data/nba/` (28 plików, z przerwami między zapytaniami)
+i sprawdza ich poprawność. Statystyki pochodzą z NBA.com i podlegają [warunkom tej strony](docs/NBA.md#co-to-za-dane), dlatego
+nie ma ich w repozytorium.
+
+Drugie porównuje metody na okresie strojenia dla 10 ziaren modeli bazowych i opisuje absencje graczy. Potrzebuje tabel
+z `comparison_check`. Na komputerze z 12 wątkami trwa około 5 minut. Z opcją `--seeds 1` liczy tylko główne ziarno.
+Sezonów testowych nie otwiera.
+
+W `results/nba/` zapisuje cztery wykresy (błędy, wagi, parametry korekty, absencje), te same tabele co dla Elec2 (poza
+autokorelacją) oraz:
+
+| Plik | Zawartość |
+|---|---|
+| `answers.csv` | odpowiedzi na cztery pytania dla każdego ziarna |
+| `references.csv` | modele bazowe na tle punktów odniesienia, z przedziałami |
+| `block_lengths.csv`, `change_needed_blocks.csv` | przedziały dla innych długości bloków |
+| `synthetic_settings.csv`, `synthetic_excess.csv` | ustawienia z danych syntetycznych i ich strata |
+| `absences_*.csv` | analizy absencji |
+| `seeds/` | tabele dla 10 ziaren, takie jak w `results/elec2_seeds/` |
+| `forecasts/` | prognozy modeli bazowych dla każdego ziarna |
+
+Dane, cechy, podział i wyniki omawia [osobny dokument](docs/NBA.md).
+
 ## Przykład użycia
 
 Dwa modele, dwie obserwacje i równe wagi. Zapisz kod w pliku, np. `przyklad.py`, w głównym katalogu
@@ -267,15 +299,23 @@ print(round(brier_score(result.corrected, stream.y), 4))  # 0.16
 | `src/adaptive_fusion/comparison_check.py` | strojenie metod porównawczych i porównanie ze stałym krokiem |
 | `src/adaptive_fusion/comparison_figures.py` | wykresy tego porównania |
 | `src/adaptive_fusion/setting_choice.py` | wybór ustawienia najdokładniejszego i najspokojniejszego |
+| `src/adaptive_fusion/real_check.py` | wspólna część sprawdzeń na danych rzeczywistych: uruchomienie metod, wybór ustawień, przedziały, tabele |
+| `src/adaptive_fusion/real_figures.py` | wspólne wykresy tych sprawdzeń |
 | `src/adaptive_fusion/elec2_data.py` | Elec2: pobieranie, kontrola danych, kalendarz, wczytywanie |
 | `src/adaptive_fusion/elec2_features.py` | Elec2: cechy i prognozy z poprzedniej etykiety |
 | `src/adaptive_fusion/elec2_check.py` | Elec2: porównanie metod na okresie strojenia |
-| `src/adaptive_fusion/elec2_figures.py` | Elec2: wykresy |
+| `src/adaptive_fusion/elec2_figures.py` | Elec2: wykres udziału UP |
 | `src/adaptive_fusion/elec2_seed_check.py` | Elec2: zależność wyników od ziarna modeli bazowych |
+| `src/adaptive_fusion/nba_data.py` | NBA: pobieranie, kontrola danych, paczki, okresy, wczytywanie |
+| `src/adaptive_fusion/nba_features.py` | NBA: cechy |
+| `src/adaptive_fusion/nba_absences.py` | NBA: indeks absencji i jego analiza |
+| `src/adaptive_fusion/nba_check.py` | NBA: porównanie metod na okresie strojenia, dla 10 ziaren |
+| `src/adaptive_fusion/nba_figures.py` | NBA: wykres absencji |
 | `config/default.toml` | domyślne ustawienia eksperymentu |
 | `tests/` | testy |
 | `docs/METHOD.md` | opis metody, danych syntetycznych, modeli bazowych, prostej fuzji, metod porównawczych i zasad strojenia, wersja robocza |
 | `docs/ELEC2.md` | opis zbioru Elec2, cech, podziału i wyników na okresie strojenia |
+| `docs/NBA.md` | opis zbioru NBA, cech, podziału, wyników na okresie strojenia i absencji |
 | `docs/ROADMAP.md` | etapy projektu |
 | `pyproject.toml` | wersja Pythona, zależności i ustawienia narzędzi |
 
