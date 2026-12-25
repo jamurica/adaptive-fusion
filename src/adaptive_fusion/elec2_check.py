@@ -308,6 +308,12 @@ def margin(gain: float, equal_error: float) -> float:
     return max(DELTA_SHARE * gain, ERROR_DELTA_SHARE * equal_error)
 
 
+def change_helped(gain: tuple[float, float, float]) -> bool:
+    """Say if the constant step beats fixed weights: the mean and the whole interval are below 0."""
+    mean, _, high = gain
+    return mean < 0 and high < 0
+
+
 class Row(NamedTuple):
     """One row of the main table."""
 
@@ -431,8 +437,7 @@ class Elec2Result:
     @property
     def change_was_needed(self) -> bool:
         """Changing weights was needed if the whole interval of the difference is below zero."""
-        mean, _, high = self.gain_from_change
-        return mean < 0 and high < 0
+        return change_helped(self.gain_from_change)
 
     def edges(self, row: Row) -> list[str]:
         """Return the parameters of a tuned setting that lie at the edge of the grid."""
@@ -481,6 +486,13 @@ def _run_version(
 ) -> Elec2Result:
     base = run_base_models(data, settings, version, map_function)
     report(f"Cechy {version}: modele bazowe gotowe, teraz metody fuzji.")
+    return run_fusion(base, settings, version, synthetic, map_function)
+
+
+def run_fusion(
+    base: BaseResult, settings: CheckSettings, version: str, synthetic, map_function=map
+) -> Elec2Result:
+    """Run all fusion methods on the forecasts of base models that are ready."""
     methods = build_methods(settings)
     function = partial(_run_method, stream=base.stream, config=settings.config)
     runs = dict(zip(methods, map_function(function, methods.values()), strict=True))

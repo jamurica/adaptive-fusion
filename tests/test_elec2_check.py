@@ -51,6 +51,7 @@ ELEC2 = Elec2Settings(
     price_constant=0.0001,
     bootstrap_block=4,
     bootstrap_samples=200,
+    model_seeds=3,
 )
 SETTINGS = CheckSettings(
     config=Config(seed=3, batch_size=DAY),

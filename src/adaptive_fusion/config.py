@@ -300,6 +300,7 @@ class Elec2Settings:
     price_constant: float  # added to the standard deviation of the price in the relative features
     bootstrap_block: int  # batches drawn together
     bootstrap_samples: int
+    model_seeds: int  # seeds of the base models compared in elec2_seed_check
 
     def __post_init__(self):
         _check_integer("tuning_batch", self.tuning_batch, 2)
@@ -307,6 +308,7 @@ class Elec2Settings:
         _check_integer("test_batch", self.test_batch, self.first_scored_batch + 1)
         _check_count("bootstrap_block", self.bootstrap_block)
         _check_count("bootstrap_samples", self.bootstrap_samples)
+        _check_integer("model_seeds", self.model_seeds, 2)
         _check_not_negative("price_constant", self.price_constant)
         if not isinstance(self.features, dict) or not self.features:
             raise ValueError(f"features must be a section with lists, got {self.features!r}")

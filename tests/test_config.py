@@ -328,6 +328,7 @@ ELEC2 = {
     "price_constant": 0.0001,
     "bootstrap_block": 10,
     "bootstrap_samples": 100,
+    "model_seeds": 10,
 }
 
 
@@ -344,6 +345,7 @@ def test_default_elec2_settings_are_loaded():
     }
     assert settings.price_constant == 0.0001
     assert settings.bootstrap_block == 10
+    assert settings.model_seeds == 10
 
 
 @pytest.mark.parametrize(
@@ -358,6 +360,7 @@ def test_default_elec2_settings_are_loaded():
         ({"features": {"levels": ["weekend", "weekend"]}}, "features.levels must not repeat"),
         ({"price_constant": -0.1}, "price_constant must not be negative"),
         ({"bootstrap_block": 0}, "bootstrap_block must be at least 1"),
+        ({"model_seeds": 1}, "model_seeds must be at least 2"),
     ],
 )
 def test_wrong_elec2_settings_are_rejected(values, message):
