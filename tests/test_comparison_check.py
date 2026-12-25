@@ -32,6 +32,8 @@ from adaptive_fusion.comparison_check import (
 )
 from adaptive_fusion.config import MethodGrids
 from adaptive_fusion.fusion_check import EQUAL, FIXED, SHARE, WITH, FusionResult, Key, MethodRun
+from adaptive_fusion.prequential import run
+from adaptive_fusion.stream import Stream
 from adaptive_fusion.synthetic import SCENARIOS, generate
 
 GRIDS = MethodGrids(
@@ -186,6 +188,33 @@ def test_fits_that_did_not_converge_are_counted_and_named():
         "Niezbieżne dopasowania stackingu: 2 z 16",
         "  stacking: wejście logity, C 1: 2 z 8",
     ]
+
+
+# --- Leakage ---
+
+
+def test_methods_fitted_once_do_not_see_the_scored_batches():
+    """The Stream begins with 8 tuning batches of 10 rows, and the scored ones follow."""
+    rng = np.random.default_rng(0)
+    p = rng.uniform(0.1, 0.9, size=160)
+    P = np.clip(p[:, None] + rng.normal(scale=[0.05, 0.1, 0.2, 0.3], size=(160, 4)), 0, 1)
+    y = (rng.uniform(size=160) < p).astype(int)
+
+    def fused(key, first_changed, last_changed):
+        """Return the combined forecasts after the labels of the given batches are reversed."""
+        labels, rows = y.copy(), slice(first_changed * 10, last_changed * 10)
+        labels[rows] = 1 - labels[rows]
+        method, correction = build_all_methods(SETTINGS, FUSION, GRIDS)[key]
+        stream = Stream(P=P, y=labels, X=np.zeros((160, 1)))
+        return run(stream, method, correction, SETTINGS.config).fused
+
+    for key in (Key(WITH, FIXED), *method_keys(STACKING, FUSION, GRIDS)):
+        before = fused(key, 0, 0)
+        # Neither the labels of the first scored batch nor any later ones may matter.
+        np.testing.assert_array_equal(fused(key, 8, 16), before, err_msg=str(key))
+        # The labels of the first and of the last tuning batch do matter.
+        for batch in (0, 7):
+            assert not np.array_equal(fused(key, batch, batch + 1)[80:], before[80:]), key
 
 
 # --- The whole comparison on small data ---
