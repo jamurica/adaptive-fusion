@@ -31,7 +31,8 @@ class Stream:
 
     P: base-model probabilities of class 1, shape (n, M),
     y: labels, 0 or 1, shape (n,),
-    X: features, shape (n, K).
+    X: features, shape (n, K),
+    batch_sizes: number of rows of every batch, only when the batches have different sizes.
 
     The arrays are stored as read-only copies.
     """
@@ -39,6 +40,7 @@ class Stream:
     P: np.ndarray
     y: np.ndarray
     X: np.ndarray
+    batch_sizes: tuple[int, ...] | None = None
 
     def __post_init__(self):
         P = frozen_copy(self.P)
@@ -59,16 +61,34 @@ class Stream:
         if not np.all(np.isfinite(X)):
             raise ValueError("X contains missing or infinite values")
 
+        if self.batch_sizes is not None:
+            sizes = tuple(int(size) for size in self.batch_sizes)
+            if not sizes or min(sizes) < 1 or sum(sizes) != n:
+                raise ValueError(f"batch_sizes must be positive and add up to {n}, got {sizes}")
+            object.__setattr__(self, "batch_sizes", sizes)
+
         # A frozen dataclass blocks normal assignment, so the checked copies are set this way.
         object.__setattr__(self, "P", P)
         object.__setattr__(self, "y", frozen_copy(raw_y, dtype=int))
         object.__setattr__(self, "X", X)
 
 
-def iter_batches(stream: Stream, batch_size: int) -> Iterator[Stream]:
-    """Yield consecutive batches. The last one is shorter if n is not a multiple of batch_size."""
+def batch_slices(stream: Stream, batch_size: int) -> list[slice]:
+    """Return the rows of every batch.
+
+    Without batch_sizes in the Stream all batches have batch_size rows, and the last one is shorter
+    if n is not a multiple of batch_size. With batch_sizes these are used instead.
+    """
     if batch_size < 1:
         raise ValueError(f"batch_size must be at least 1, got {batch_size}")
-    for start in range(0, len(stream.y), batch_size):
-        rows = slice(start, start + batch_size)
+    n = len(stream.y)
+    if stream.batch_sizes is None:
+        return [slice(start, min(start + batch_size, n)) for start in range(0, n, batch_size)]
+    ends = np.cumsum(stream.batch_sizes).tolist()
+    return [slice(start, end) for start, end in zip([0, *ends], ends, strict=False)]
+
+
+def iter_batches(stream: Stream, batch_size: int) -> Iterator[Stream]:
+    """Yield consecutive batches, divided as in batch_slices."""
+    for rows in batch_slices(stream, batch_size):
         yield Stream(P=stream.P[rows], y=stream.y[rows], X=stream.X[rows])

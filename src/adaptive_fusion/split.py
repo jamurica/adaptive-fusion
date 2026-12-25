@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass
 
+import numpy as np
+
 from adaptive_fusion.config import SplitSettings
 
 
@@ -9,8 +11,9 @@ from adaptive_fusion.config import SplitSettings
 class Periods:
     """Boundaries of the periods, counted in whole batches of the full data.
 
-    Every property that returns a slice can be used directly to index rows. Only the last batch of
-    the data may be shorter than batch_size.
+    Every property that returns a slice can be used directly to index rows. Without batch_starts all
+    batches have batch_size rows, and only the last one may be shorter. With batch_starts they may
+    have different sizes, and batch_size is only the smallest size that was asked for.
 
     When the labels are late, the labels of the last batches before the Stream are not known at its
     start. Nothing is learned from these batches: they belong to no period.
@@ -23,8 +26,16 @@ class Periods:
     test_batch: int
     first_training_batch: int = 0  # later if the first batches have no complete features
     label_delay: int = 0  # this many last batches of the training period are left out
+    batch_starts: tuple[int, ...] | None = None  # first row of every batch, if the sizes differ
 
     def __post_init__(self):
+        if self.batch_starts is not None:
+            steps = np.diff([*self.batch_starts, self.n_rows])
+            if self.batch_starts[0] != 0 or np.any(steps < 1):
+                raise ValueError(
+                    f"batch_starts must begin with 0 and grow up to n_rows = {self.n_rows}, "
+                    f"got {self.batch_starts}"
+                )
         if self.label_delay < 0:
             raise ValueError(f"label_delay must not be negative, got {self.label_delay}")
         if self._end_of_training <= self.validation_batch:
@@ -39,9 +50,21 @@ class Periods:
         """First batch whose labels are not known when the first batch of the Stream comes."""
         return self.tuning_batch - self.label_delay
 
+    @property
+    def n_batches(self) -> int:
+        if self.batch_starts is not None:
+            return len(self.batch_starts)
+        return _count_batches(self.n_rows, self.batch_size)
+
+    def _first_row(self, batch: int) -> int:
+        """Return the first row of a batch, or n_rows for the batch right after the last one."""
+        if self.batch_starts is None:
+            return batch * self.batch_size
+        return (*self.batch_starts, self.n_rows)[batch]
+
     def _rows(self, first_batch: int, end_batch: int | None = None) -> slice:
-        end = self.n_rows if end_batch is None else end_batch * self.batch_size
-        return slice(first_batch * self.batch_size, end)
+        end = self.n_rows if end_batch is None else self._first_row(end_batch)
+        return slice(self._first_row(first_batch), end)
 
     @property
     def training(self) -> slice:
@@ -70,9 +93,17 @@ class Periods:
         """The tuning and test periods together: the rows of the Stream."""
         return self._rows(self.tuning_batch)
 
+    @property
+    def stream_batch_sizes(self) -> tuple[int, ...] | None:
+        """Sizes of the batches of the Stream, or None if they are equal."""
+        if self.batch_starts is None:
+            return None
+        starts = [*self.batch_starts[self.tuning_batch :], self.n_rows]
+        return tuple(np.diff(starts).tolist())
+
     def stream_batch(self, batch: int) -> int:
         """Translate a batch number in the full data into a batch number in the Stream."""
-        n_batches = _count_batches(self.n_rows, self.batch_size)
+        n_batches = self.n_batches
         if not self.tuning_batch <= batch < n_batches:
             raise ValueError(
                 f"batch {batch} is not in the Stream, which holds batches "

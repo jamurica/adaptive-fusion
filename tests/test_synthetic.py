@@ -287,4 +287,4 @@ def test_generated_data_passes_through_the_loop(scenario):
 
 
 def test_stream_has_no_place_for_the_true_probability():
-    assert {field.name for field in fields(Stream)} == {"P", "y", "X"}
+    assert {field.name for field in fields(Stream)} == {"P", "y", "X", "batch_sizes"}

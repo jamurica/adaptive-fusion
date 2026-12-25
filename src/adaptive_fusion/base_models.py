@@ -185,7 +185,8 @@ def build_stream(models: BaseModels, X: np.ndarray, y: np.ndarray) -> Stream:
     if not same_X or not np.array_equal(y[periods.training], models.y_training):
         raise ValueError("the data do not begin with the rows on which the models were trained")
     rows = periods.after_training
-    return Stream(P=models.predict(X[rows]), y=y[rows], X=X[rows])
+    sizes = periods.stream_batch_sizes
+    return Stream(P=models.predict(X[rows]), y=y[rows], X=X[rows], batch_sizes=sizes)
 
 
 def _checked_data(X, y, periods: Periods) -> tuple[np.ndarray, np.ndarray]:
