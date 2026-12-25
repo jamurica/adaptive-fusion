@@ -400,6 +400,23 @@ ocena używa innych ziaren. Szczegóły są w [zasadach strojenia](#zasady-stroj
 Strumień (`Stream`) zaczyna się po okresie uczenia, więc numeruje paczki od nowa: paczka 150 pełnych danych
 to paczka 70 strumienia.
 
+### Opóźnione etykiety a okres uczenia
+
+Gdy etykiety przychodzą z opóźnieniem $k$ paczek (`label_delay`), na początku strumienia nie znamy jeszcze etykiet ostatnich
+$k$ paczek okresu uczenia. **Dlatego nic, czego uczymy się w okresie uczenia, nie używa tych $k$ paczek:**
+
+- końcowe uczenie modeli bazowych, razem ze skalowaniem cech, kończy się $k$ paczek wcześniej,
+- walidacja, na której wybieramy ustawienia modeli, też kończy się $k$ paczek wcześniej; jej początek się nie zmienia,
+- udziały klas z okresu uczenia są liczone bez tych paczek. Dotyczy to też P(UP) przy znanej poprzedniej etykiecie na Elec2.
+
+Pominięte paczki nie wracają później: nie wchodzą do strumienia ani do udziału klasy 1. Strumień zaczyna się w tym samym
+miejscu co bez opóźnienia. Gdyby dla walidacji nie została ani jedna paczka, program zatrzymuje się z komunikatem.
+
+**Przykład.** Przy 200 paczkach i $k = 2$ modele uczą się na paczkach 0-77, a ustawienia są porównywane na 60-77. Pierwszą
+prognozą strumienia jest nadal paczka 80, przed którą znamy etykiety paczek do 77.
+
+Zasadę przyjęto po audycie kodu. Wszystkie dotychczasowe wyniki mają opóźnienie 0, więc nic się w nich nie zmienia.
+
 ### Dlaczego wag nie wolno liczyć na wierszach uczących
 
 Model widział etykiety swoich wierszy uczących, więc jego błąd na nich jest sztucznie mały. Najbardziej

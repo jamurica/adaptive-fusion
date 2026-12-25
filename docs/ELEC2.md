@@ -57,6 +57,8 @@ bazowe prognozują pół godziny naprzód, a metody fuzji poznają etykiety raz 
 
 Gdy etykiety są opóźnione o $k$ paczek (`label_delay`), ceny, zapotrzebowanie i poprzednia etykieta są cofane o dalsze
 $48k$ wierszy. Bez tego wyniki byłyby zbyt dobre. Na przykład przy $k = 2$ najnowszy dozwolony wiersz to $i - 97$.
+Ostatnich $k$ paczek okresu uczenia nie używa wtedy ani uczenie, ani [wybór ustawień
+modeli](METHOD.md#opóźnione-etykiety-a-okres-uczenia).
 
 ## Cechy: dwie wersje
 
