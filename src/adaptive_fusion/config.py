@@ -12,6 +12,7 @@ BASE_MODELS_SECTION = "base_models"
 FUSION_SECTION = "fusion"
 COMPARISON_SECTION = "comparison"
 ELEC2_SECTION = "elec2"
+NBA_SECTION = "nba"
 SECTIONS = (
     SYNTHETIC_SECTION,
     SPLIT_SECTION,
@@ -20,6 +21,7 @@ SECTIONS = (
     FUSION_SECTION,
     COMPARISON_SECTION,
     ELEC2_SECTION,
+    NBA_SECTION,
 )
 
 SHARE_TOLERANCE = 1e-9
@@ -319,6 +321,83 @@ class Elec2Settings:
                 raise ValueError(f"features.{version} must not repeat, got {names}")
 
 
+def _check_season(name: str, value) -> None:
+    """Raise ValueError unless value looks like "2014-15"."""
+    correct = isinstance(value, str) and len(value) == 7 and value[4] == "-"
+    correct = correct and (value[:4] + value[5:]).isdigit()
+    if not correct or (int(value[:4]) + 1) % 100 != int(value[5:]):
+        raise ValueError(f'{name} must be a season such as "2014-15", got {value!r}')
+
+
+@dataclass(frozen=True)
+class NbaSettings:
+    """Seasons, features and analysis of the NBA data."""
+
+    history_season: str  # used only to calculate features
+    training_seasons: list[str]  # the settings of the base models are chosen on the last one
+    tuning_seasons: list[str]
+    test_seasons: list[str]
+    features: list[str]  # names from FEATURES in nba_features.py, the same for both teams
+    form_games: int  # number of the last games that describe the form of a team
+    max_rest_days: int
+    bootstrap_block: int  # batches drawn together
+    bootstrap_other_blocks: list[int]  # other lengths, to see if the answers depend on it
+    bootstrap_samples: int
+    model_seeds: int  # seeds of the base models
+    absence_games: int  # last games of a team in which the minutes of its players are counted
+    absence_min_games: int  # with fewer of them there is no index
+    absence_shuffles: int
+
+    def __post_init__(self):
+        _check_season("history_season", self.history_season)
+        for name in ("training_seasons", "tuning_seasons", "test_seasons"):
+            values = getattr(self, name)
+            if not isinstance(values, list) or not values:
+                raise ValueError(f"{name} must be a non-empty list, got {values!r}")
+            for value in values:
+                _check_season(name, value)
+        if len(self.training_seasons) < 2:
+            raise ValueError("training_seasons must have at least 2 seasons, one for validation")
+        years = [int(season[:4]) for season in self.seasons]
+        if years != list(range(years[0], years[0] + len(years))):
+            raise ValueError(f"the seasons must follow each other, got {', '.join(self.seasons)}")
+        for name in (
+            "form_games",
+            "max_rest_days",
+            "bootstrap_block",
+            "bootstrap_samples",
+            "model_seeds",
+            "absence_games",
+            "absence_min_games",
+            "absence_shuffles",
+        ):
+            _check_count(name, getattr(self, name))
+        if self.absence_min_games > self.absence_games:
+            raise ValueError(
+                f"absence_min_games must be at most absence_games = {self.absence_games}, "
+                f"got {self.absence_min_games}"
+            )
+        if not isinstance(self.bootstrap_other_blocks, list):
+            raise ValueError(
+                f"bootstrap_other_blocks must be a list, got {self.bootstrap_other_blocks!r}"
+            )
+        for value in self.bootstrap_other_blocks:
+            _check_count("bootstrap_other_blocks", value)
+        if not isinstance(self.features, list) or not self.features:
+            raise ValueError(f"features must be a non-empty list, got {self.features!r}")
+        if len(set(self.features)) < len(self.features):
+            raise ValueError(f"features must not repeat, got {self.features}")
+
+    @property
+    def open_seasons(self) -> list[str]:
+        """Seasons that may be looked at before the final experiments."""
+        return [self.history_season, *self.training_seasons, *self.tuning_seasons]
+
+    @property
+    def seasons(self) -> list[str]:
+        return [*self.open_seasons, *self.test_seasons]
+
+
 def _read_toml(path: str | Path) -> dict:
     with open(path, "rb") as file:
         return tomllib.load(file)
@@ -392,3 +471,8 @@ def load_method_grids(path: str | Path) -> MethodGrids:
 def load_elec2_settings(path: str | Path) -> Elec2Settings:
     """Read the [elec2] section."""
     return _load_section(path, ELEC2_SECTION, Elec2Settings)
+
+
+def load_nba_settings(path: str | Path) -> NbaSettings:
+    """Read the [nba] section."""
+    return _load_section(path, NBA_SECTION, NbaSettings)

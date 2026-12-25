@@ -10,6 +10,7 @@ from adaptive_fusion.config import (
     FusionSettings,
     MethodGrids,
     ModelGrids,
+    NbaSettings,
     SeedSets,
     SplitSettings,
     SyntheticSettings,
@@ -18,6 +19,7 @@ from adaptive_fusion.config import (
     load_fusion_settings,
     load_method_grids,
     load_model_grids,
+    load_nba_settings,
     load_seed_sets,
     load_split_settings,
     load_synthetic_settings,
@@ -366,3 +368,35 @@ def test_default_elec2_settings_are_loaded():
 def test_wrong_elec2_settings_are_rejected(values, message):
     with pytest.raises(ValueError, match=message):
         Elec2Settings(**{**ELEC2, **values})
+
+
+def test_default_nba_settings_are_loaded():
+    settings = load_nba_settings(DEFAULT_CONFIG)
+    assert settings.history_season == "2013-14"
+    assert (settings.training_seasons[0], settings.training_seasons[-1]) == ("2014-15", "2018-19")
+    assert settings.tuning_seasons == ["2019-20", "2020-21", "2021-22"]
+    assert settings.test_seasons == ["2022-23", "2023-24", "2024-25", "2025-26"]
+    assert settings.seasons == [*settings.open_seasons, *settings.test_seasons]
+    assert len(settings.seasons) == 13
+    assert len(settings.features) == 9
+    assert (settings.bootstrap_block, settings.bootstrap_other_blocks) == (5, [3, 10])
+
+
+@pytest.mark.parametrize(
+    ("values", "message"),
+    [
+        ({"history_season": "2013-15"}, "history_season must be a season"),
+        ({"training_seasons": ["2014-15"]}, "at least 2 seasons, one for validation"),
+        ({"tuning_seasons": []}, "tuning_seasons must be a non-empty list"),
+        ({"test_seasons": ["2023-24"]}, "the seasons must follow each other"),
+        ({"features": ["rest_days", "rest_days"]}, "features must not repeat"),
+        ({"features": []}, "features must be a non-empty list"),
+        ({"form_games": 0}, "form_games must be at least 1"),
+        ({"bootstrap_other_blocks": [0]}, "bootstrap_other_blocks must be at least 1"),
+        ({"absence_min_games": 11}, "absence_min_games must be at most absence_games = 10"),
+    ],
+)
+def test_wrong_nba_settings_are_rejected(values, message):
+    correct = vars(load_nba_settings(DEFAULT_CONFIG))
+    with pytest.raises(ValueError, match=message):
+        NbaSettings(**{**correct, **values})

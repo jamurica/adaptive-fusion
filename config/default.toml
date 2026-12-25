@@ -183,3 +183,50 @@ levels = [
     "time_cos",
     "weekend",
 ]
+
+# The NBA data. One row is one regular season game. A batch is whole days with at least batch_size games
+# (from the top of this file), and it never crosses the border of a season. The grids and the
+# correction window are the same as above. The first third of the tuning batches is a warm-up.
+[nba]
+
+# Used only to calculate the features of the first training season.
+history_season = "2013-14"
+
+# The settings of the base models are chosen on the last training season.
+training_seasons = ["2014-15", "2015-16", "2016-17", "2017-18", "2018-19"]
+tuning_seasons = ["2019-20", "2020-21", "2021-22"]
+
+# Used once, in the final experiments.
+test_seasons = ["2022-23", "2023-24", "2024-25", "2025-26"]
+
+# The same features for the home team and for the visitors, in the order of the columns. Every name
+# must be in FEATURES in nba_features.py.
+features = [
+    "season_win_share",
+    "form_win_share",
+    "form_point_difference",
+    "form_points_scored",
+    "form_points_lost",
+    "previous_win_share",
+    "rest_days",
+    "played_yesterday",
+    "games_played",
+]
+form_games = 10
+max_rest_days = 7
+
+# Intervals: whole blocks of neighbouring batches are drawn. There are only about 40 scored batches, so
+# the blocks are shorter than for Elec2, and two other lengths are shown too.
+bootstrap_block = 5
+bootstrap_other_blocks = [3, 10]
+bootstrap_samples = 10000
+
+# The check is repeated for this many seeds of the base models: the seed from the top of this file and
+# the numbers right after it.
+model_seeds = 10
+
+# The absence index: minutes of a team in its last absence_games games of the same season. It is only
+# described and never used by a model or a method.
+absence_games = 10
+absence_min_games = 5
+absence_shuffles = 1000
