@@ -338,7 +338,8 @@ stały krok ze stałymi zoptymalizowanymi wagami:
 
 - **„relative”.** Najlepszy stały krok prawie nie porusza wagami (ruch 0,31), a QP-Bayes i BOA wybrały brak zmian najlepszych
   wag ($r = 0$) i brak zapominania ($\xi = 0$). Dla prawie wszystkich metod fuzji przedział różnicy względem stałego kroku
-  zawiera zero. Wyraźnie lepszy jest tylko stacking, a wyraźnie gorsze są równe wagi, LR, XGB i MLP.
+  zawiera zero. Wyraźnie lepszy jest tylko stacking, a wyraźnie gorsze są równe wagi, LR, XGB i MLP. Przewaga stackingu zależy
+  jednak od [ziarna modeli bazowych](#odporność-na-ziarno-modeli-bazowych).
 - **„levels”.** Zmienianie wag pomaga, ale powolne: krok 1% i ruch wag 0,43. Stałe zoptymalizowane wagi oddają wszystko LR,
   a stały krok po rozgrzewce trzyma mieszankę głównie LR i MLP. W dodatkowym jednorazowym rachunku, którego nie ma w repozytorium,
   zatrzymaliśmy wagi stałego kroku po rozgrzewce. Błąd wyniósł 0,1314, a więc samo dalsze zmienianie wag dało tylko około 0,8 z 3,0
@@ -364,6 +365,86 @@ z Elec2:
 - Na „relative” prawie wszystkie mieszczą się w granicy 1 $\delta$. Wyjątki to stacking i ważenie według straty.
 - Na „levels” najgorzej przenosi się stały krok: ustawienie z danych syntetycznych porusza wagami około 20 razy mocniej niż najlepsze
   (8,92 wobec 0,43) i ma większy błąd, a przedział dla różnicy nie zawiera zera.
+
+### Odporność na ziarno modeli bazowych
+
+**Status: sprawdzone na okresie strojenia, po głównych wynikach.** To sprawdzenie odporności. Główne wyniki, ustawienia
+i $\delta$ zostają bez zmian, a najlepszego ziarna nie wybieramy.
+
+Random Forest i MLP korzystają z liczb losowych, więc inne ziarno daje trochę inne prognozy. LR i XGB w naszych ustawieniach
+nie losują niczego. Wszystkie wyniki powyżej pochodzą z jednego ziarna, 42. Tu powtarzamy je dla ziaren 42-51 w dwóch wariantach:
+
+- **A: ustawienia modeli jak dziś.** Zmieniają się tylko liczby losowe.
+- **B: ustawienia modeli wybrane od nowa.** Dla każdego ziarna walidacja jeszcze raz wybiera ustawienia modeli.
+
+W obu wariantach ustawienia metod fuzji, $\delta$ i losowane bloki paczek są takie jak w głównym sprawdzeniu. Ziarno 42 daje
+dokładnie główne wyniki. Tabele pokazują ustawienia najdokładniejsze na Elec2. Błąd to Brier Score. Odchylenie to odchylenie
+standardowe między ziarnami, x 1000. Różnica to błąd metody minus błąd stałego kroku na tym samym ziarnie, x 1000: średnia
+± odchylenie. W nawiasach odchylenia są podzielone przez $\delta$. „Lepsza w” to liczba ziaren, w których metoda ma mniejszy
+błąd niż stały krok.
+
+**Wersja „relative”** ($\delta$ = 0,0002967):
+
+| Metoda i ustawienie | A: średni błąd | A: odchylenie | A: różnica | A: lepsza w | B: średni błąd | B: odchylenie | B: różnica | B: lepsza w |
+|---|---|---|---|---|---|---|---|---|
+| stały krok 1%, okno 32 | 0,0976 | 0,18 (0,6 $\delta$) | - | - | 0,0979 | 0,15 (0,5 $\delta$) | - | - |
+| stacking: wejście logity, C 1000000 | 0,0972 | 0,26 (0,9 $\delta$) | -0,43 ± 0,10 (0,3 $\delta$) | 10 z 10 | 0,0979 | 0,46 (1,6 $\delta$) | 0,06 ± 0,37 (1,2 $\delta$) | 4 z 10 |
+| ważenie według straty: okno 16, potęga 40 | 0,0977 | 0,13 (0,4 $\delta$) | 0,13 ± 0,10 (0,3 $\delta$) | 0 z 10 | 0,0980 | 0,18 (0,6 $\delta$) | 0,11 ± 0,05 (0,2 $\delta$) | 0 z 10 |
+| DMA: zapominanie 0,7, przełączanie nie | 0,0977 | 0,17 (0,6 $\delta$) | 0,12 ± 0,08 (0,3 $\delta$) | 1 z 10 | 0,0981 | 0,22 (0,7 $\delta$) | 0,17 ± 0,12 (0,4 $\delta$) | 2 z 10 |
+| QP-Bayes: r 0, s0 0,1 | 0,0976 | 0,17 (0,6 $\delta$) | -0,05 ± 0,03 (0,1 $\delta$) | 9 z 10 | 0,0978 | 0,16 (0,5 $\delta$) | -0,06 ± 0,03 (0,1 $\delta$) | 10 z 10 |
+| QP-Bayes, wagi nie widzą korekty: r 0, s0 0,1 | 0,0976 | 0,17 (0,6 $\delta$) | -0,04 ± 0,03 (0,1 $\delta$) | 9 z 10 | 0,0978 | 0,16 (0,5 $\delta$) | -0,05 ± 0,03 (0,1 $\delta$) | 10 z 10 |
+| BOA: zapominanie 0, stały udział 0 | 0,0977 | 0,13 (0,5 $\delta$) | 0,04 ± 0,07 (0,2 $\delta$) | 3 z 10 | 0,0978 | 0,11 (0,4 $\delta$) | -0,09 ± 0,06 (0,2 $\delta$) | 9 z 10 |
+| równe wagi | 0,0990 | 0,16 (0,6 $\delta$) | 1,38 ± 0,04 (0,1 $\delta$) | 0 z 10 | 0,1002 | 0,63 (2,1 $\delta$) | 2,28 ± 0,53 (1,8 $\delta$) | 0 z 10 |
+| stałe zoptymalizowane wagi | 0,0976 | 0,17 (0,6 $\delta$) | -0,04 ± 0,05 (0,2 $\delta$) | 8 z 10 | 0,0978 | 0,16 (0,6 $\delta$) | -0,05 ± 0,04 (0,1 $\delta$) | 10 z 10 |
+| LR | 0,1082 | 0,00 (0,0 $\delta$) | 10,55 ± 0,18 (0,6 $\delta$) | 0 z 10 | 0,1082 | 0,00 (0,0 $\delta$) | 10,28 ± 0,15 (0,5 $\delta$) | 0 z 10 |
+| RF | 0,0978 | 0,08 (0,3 $\delta$) | 0,20 ± 0,17 (0,6 $\delta$) | 1 z 10 | 0,0978 | 0,08 (0,3 $\delta$) | -0,08 ± 0,10 (0,3 $\delta$) | 9 z 10 |
+| XGB | 0,0989 | 0,00 (0,0 $\delta$) | 1,30 ± 0,18 (0,6 $\delta$) | 0 z 10 | 0,0989 | 0,00 (0,0 $\delta$) | 1,03 ± 0,15 (0,5 $\delta$) | 0 z 10 |
+| MLP | 0,1006 | 0,66 (2,2 $\delta$) | 2,95 ± 0,49 (1,7 $\delta$) | 0 z 10 | 0,1039 | 1,73 (5,8 $\delta$) | 5,98 ± 1,63 (5,5 $\delta$) | 0 z 10 |
+
+**Wersja „levels”** ($\delta$ = 0,0004458):
+
+| Metoda i ustawienie | A: średni błąd | A: odchylenie | A: różnica | A: lepsza w | B: średni błąd | B: odchylenie | B: różnica | B: lepsza w |
+|---|---|---|---|---|---|---|---|---|
+| stały krok 1%, okno 8 | 0,1304 | 0,84 (1,9 $\delta$) | - | - | 0,1304 | 1,53 (3,4 $\delta$) | - | - |
+| stacking: wejście logity, C 1000000 | 0,1251 | 2,02 (4,5 $\delta$) | -5,31 ± 1,25 (2,8 $\delta$) | 10 z 10 | 0,1265 | 2,15 (4,8 $\delta$) | -3,84 ± 1,34 (3,0 $\delta$) | 10 z 10 |
+| ważenie według straty: okno 32, potęga 10 | 0,1318 | 0,76 (1,7 $\delta$) | 1,33 ± 0,17 (0,4 $\delta$) | 0 z 10 | 0,1317 | 1,32 (3,0 $\delta$) | 1,36 ± 0,58 (1,3 $\delta$) | 0 z 10 |
+| DMA: zapominanie 1, przełączanie nie | 0,1330 | 0,35 (0,8 $\delta$) | 2,52 ± 0,56 (1,3 $\delta$) | 0 z 10 | 0,1333 | 0,73 (1,6 $\delta$) | 2,97 ± 1,48 (3,3 $\delta$) | 0 z 10 |
+| QP-Bayes: r 0,0003, s0 0,01 | 0,1299 | 1,27 (2,9 $\delta$) | -0,54 ± 0,45 (1,0 $\delta$) | 9 z 10 | 0,1302 | 1,77 (4,0 $\delta$) | -0,17 ± 0,47 (1,1 $\delta$) | 6 z 10 |
+| QP-Bayes, wagi nie widzą korekty: r 0,01, s0 0,01 | 0,1313 | 1,69 (3,8 $\delta$) | 0,84 ± 0,93 (2,1 $\delta$) | 2 z 10 | 0,1318 | 1,86 (4,2 $\delta$) | 1,45 ± 0,90 (2,0 $\delta$) | 1 z 10 |
+| BOA: zapominanie 0,15, stały udział 0,02 | 0,1321 | 1,28 (2,9 $\delta$) | 1,65 ± 0,54 (1,2 $\delta$) | 0 z 10 | 0,1329 | 1,72 (3,9 $\delta$) | 2,51 ± 0,97 (2,2 $\delta$) | 0 z 10 |
+| równe wagi | 0,1488 | 0,97 (2,2 $\delta$) | 18,32 ± 0,30 (0,7 $\delta$) | 0 z 10 | 0,1490 | 2,01 (4,5 $\delta$) | 18,60 ± 1,41 (3,2 $\delta$) | 0 z 10 |
+| stałe zoptymalizowane wagi | 0,1335 | 0,00 (0,0 $\delta$) | 3,10 ± 0,84 (1,9 $\delta$) | 0 z 10 | 0,1337 | 0,63 (1,4 $\delta$) | 3,36 ± 1,79 (4,0 $\delta$) | 0 z 10 |
+| LR | 0,1335 | 0,00 (0,0 $\delta$) | 3,10 ± 0,84 (1,9 $\delta$) | 0 z 10 | 0,1335 | 0,00 (0,0 $\delta$) | 3,16 ± 1,53 (3,4 $\delta$) | 0 z 10 |
+| RF | 0,1969 | 0,94 (2,1 $\delta$) | 66,47 ± 1,13 (2,5 $\delta$) | 0 z 10 | 0,1969 | 0,94 (2,1 $\delta$) | 66,54 ± 1,48 (3,3 $\delta$) | 0 z 10 |
+| XGB | 0,1850 | 0,00 (0,0 $\delta$) | 54,53 ± 0,84 (1,9 $\delta$) | 0 z 10 | 0,1850 | 0,00 (0,0 $\delta$) | 54,59 ± 1,53 (3,4 $\delta$) | 0 z 10 |
+| MLP | 0,1307 | 2,45 (5,5 $\delta$) | 0,24 ± 1,64 (3,7 $\delta$) | 4 z 10 | 0,1370 | 5,94 (13,3 $\delta$) | 6,64 ± 6,28 (14,1 $\delta$) | 1 z 10 |
+
+**Czy zmienianie wag było potrzebne?** Liczba ziaren z taką samą odpowiedzią jak dziś:
+
+| Wersja | Odpowiedź dziś | A | B | B, gdy stały krok też wybieramy od nowa |
+|---|---|---|---|---|
+| „relative” | nie | 10 z 10 | 10 z 10 | 10 z 10 |
+| „levels” | tak | 10 z 10 | **9 z 10** | 10 z 10 |
+
+Wyjątek to ziarno 44 na „levels”: przewaga stałego kroku wynosi tam 0,80 tysięcznych, a jej przedział zawiera zero.
+
+**Co z tego wynika:**
+
+- **Główna odpowiedź się trzyma.** Na „relative” zmienianie wag nie było potrzebne, na „levels” było.
+- **Wielkość przewagi na „levels” jest niepewna.** Stały krok jest lepszy od stałych zoptymalizowanych wag o 1,4-4,2 tysięcznych
+  w wariancie A i o 0,8-6,2 w wariancie B.
+- **Przewaga stackingu na „relative” nie jest odporna.** W wariancie A jest lepszy w 10 z 10 ziaren, ale w wariancie B tylko
+  w 4 z 10, a średnia różnica jest bliska zera. Na „levels” jest lepszy w 10 z 10 ziaren w obu wariantach.
+- **Wybór ustawień MLP zależy od ziarna.** Walidacja wybiera te same ustawienia co dziś tylko w 2 z 10 ziaren na „relative” i w 3
+  z 10 na „levels” (licząc ziarno 42). Ustawienia pozostałych modeli nie zmieniają się nigdy. Dlatego MLP ma największy rozrzut.
+- **Na „levels” rozrzut jest większy od $\delta$.** Odchylenie błędu stałego kroku to 1,9 $\delta$ w wariancie A i 3,4 $\delta$
+  w wariancie B. Także różnice między metodami, liczone na tym samym ziarnie, wahają się zwykle o 1 $\delta$ lub więcej. Różnica
+  wielkości $\delta$ z jednego ziarna niczego tu więc nie dowodzi.
+- **Na „relative” odchylenie różnic jest zwykle mniejsze od $\delta$.** Wyjątki to MLP w obu wariantach oraz stacking i równe
+  wagi w wariancie B.
+
+Ziarna opisują tylko losowość modeli. Dane są za każdym razem te same, więc 10 z 10 ziaren nie znaczy, że wynik powtórzy się na
+innych danych. Ustawienia metod fuzji dobrano przy ziarnie 42, na tych samych paczkach.
 
 ### Co to znaczy dla bramki
 
@@ -413,10 +494,12 @@ Będzie to ważne przy sygnałach D i U.
 ```powershell
 .venv\Scripts\python -m adaptive_fusion.elec2_data
 .venv\Scripts\python -m adaptive_fusion.elec2_check
+.venv\Scripts\python -m adaptive_fusion.elec2_seed_check
 ```
 
 Drugie polecenie potrzebuje tabel z `comparison_check`. Liczy obie wersje cech i zapisuje tabele
-oraz wykresy w `results/elec2/relative/` i `results/elec2/levels/`.
+oraz wykresy w `results/elec2/relative/` i `results/elec2/levels/`. Trzecie powtarza sprawdzenie dla 10 ziaren modeli bazowych.
+Zapisuje tabele osobno, w `results/elec2_seeds/`, i trwa około 30 minut.
 
 | Element | Miejsce | Testy |
 |---|---|---|
@@ -424,6 +507,7 @@ oraz wykresy w `results/elec2/relative/` i `results/elec2/levels/`.
 | cechy i punkty odniesienia | `elec2_features.py` | `tests/test_elec2_features.py`: wyciek przy opóźnieniu 0 i 2, osobno dla cen, zapotrzebowania i etykiet; ręczne przykłady; ceny pomnożone przez 2 |
 | wybór ustawień | `setting_choice.py` | `tests/test_setting_choice.py` |
 | sprawdzenie i wykresy | `elec2_check.py`, `elec2_figures.py` | `tests/test_elec2_check.py`: zmiana okresu testowego niczego nie zmienia; $\delta$; zasada, kiedy zmienianie wag było potrzebne |
+| odporność na ziarno modeli | `elec2_seed_check.py` | `tests/test_elec2_seed_check.py`: pierwsze ziarno daje główne wyniki; zmieniają się tylko prognozy RF i MLP; oba warianty; ręczny przykład rozrzutu i liczby ziaren |
 | stałość wyników | - | `tests/test_elec2_check.py`: całe sprawdzenie na małej, zmyślonej tabeli daje liczby zapisane w teście; to samo dla danych syntetycznych robi `tests/test_saved_results.py` |
 
 ## Źródła

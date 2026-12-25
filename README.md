@@ -27,7 +27,7 @@ porównawczych i pierwszy zbiór rzeczywisty, Elec2. Autorskiego algorytmu z bra
 | Algorytm adaptacyjny z bramką | tylko [opis](docs/METHOD.md), wersja robocza |
 | Strojenie metod fuzji | wykonane dla stałego kroku i metod porównawczych na danych syntetycznych i na okresie strojenia Elec2; dla bramki tylko [zasady](docs/METHOD.md#zasady-strojenia) |
 | Zbiór Elec2: pobieranie, kontrola danych, dwie wersje cech bez wycieku, podział | zaimplementowane i przetestowane, [opis](docs/ELEC2.md) |
-| Metody na Elec2 | [tylko na okresie strojenia](docs/ELEC2.md#wyniki-na-okresie-strojenia): z cechami „relative” modele bazowe mają mniejszy błąd niż prognoza z poprzedniej etykiety, a zmienianie wag nie było potrzebne; z cechami „levels” modele z nią przegrywają, a zmienianie wag było potrzebne; okres testowy nieużyty |
+| Metody na Elec2 | [tylko na okresie strojenia](docs/ELEC2.md#wyniki-na-okresie-strojenia): z cechami „relative” modele bazowe mają mniejszy błąd niż prognoza z poprzedniej etykiety, a zmienianie wag nie było potrzebne; z cechami „levels” modele z nią przegrywają, a zmienianie wag było potrzebne; te odpowiedzi prawie nie zależą od [ziarna modeli bazowych](docs/ELEC2.md#odporność-na-ziarno-modeli-bazowych), ale wielkości różnic tak; okres testowy nieużyty |
 | Pozostałe dane rzeczywiste | brak |
 | Wyniki końcowych eksperymentów | brak |
 
@@ -194,6 +194,23 @@ wagi, parametry korekty) i osiem tabel CSV:
 | `correction_parameters.csv` | parametry korekty użyte w każdej paczce |
 | `autocorrelations.csv` | autokorelacja prognoz modeli |
 
+Osobne polecenie sprawdza, jak wyniki zależą od ziarna modeli bazowych. Powtarza sprawdzenie dla 10 ziaren i trwa około
+30 minut:
+
+```powershell
+.venv\Scripts\python -m adaptive_fusion.elec2_seed_check
+```
+
+Tabele zapisuje w `results/elec2_seeds/`, osobno dla obu wersji cech i dwóch wariantów: `kept_settings` (ustawienia modeli jak
+w głównym sprawdzeniu) i `chosen_again` (ustawienia modeli wybrane od nowa dla każdego ziarna):
+
+| Plik | Zawartość |
+|---|---|
+| `methods.csv` | średni błąd, rozrzut między ziarnami i liczba ziaren lepszych od stałego kroku |
+| `seeds.csv` | dla każdego ziarna: czy zmienianie wag było potrzebne |
+| `base_models.csv` | średni błąd i rozrzut modeli bazowych bez korekty |
+| `errors.csv` | błąd każdego ustawienia dla każdego ziarna |
+
 Dane, cechy, podział i wyniki omawia [osobny dokument](docs/ELEC2.md).
 
 ## Przykład użycia
@@ -254,6 +271,7 @@ print(round(brier_score(result.corrected, stream.y), 4))  # 0.16
 | `src/adaptive_fusion/elec2_features.py` | Elec2: cechy i prognozy z poprzedniej etykiety |
 | `src/adaptive_fusion/elec2_check.py` | Elec2: porównanie metod na okresie strojenia |
 | `src/adaptive_fusion/elec2_figures.py` | Elec2: wykresy |
+| `src/adaptive_fusion/elec2_seed_check.py` | Elec2: zależność wyników od ziarna modeli bazowych |
 | `config/default.toml` | domyślne ustawienia eksperymentu |
 | `tests/` | testy |
 | `docs/METHOD.md` | opis metody, danych syntetycznych, modeli bazowych, prostej fuzji, metod porównawczych i zasad strojenia, wersja robocza |
