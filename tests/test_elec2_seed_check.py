@@ -9,6 +9,8 @@ from adaptive_fusion import elec2_seed_check
 from adaptive_fusion.elec2_check import run_base_models, run_check
 from adaptive_fusion.elec2_data import DAY, to_data
 from adaptive_fusion.elec2_seed_check import (
+    CHOSEN_AGAIN,
+    KEPT,
     SeedCheck,
     frozen_grids,
     run_seeds,
@@ -25,11 +27,18 @@ DATA = to_data({name: values[: 40 * DAY] for name, values in TABLE.items()})
 
 
 @pytest.fixture(scope="module")
-def check():
+def checks():
     return run_seeds(DATA, SETTINGS, VERSION, synthetic_names())
 
 
-def test_the_first_seed_gives_the_main_check(check):
+@pytest.fixture(scope="module")
+def check(checks):
+    return checks[KEPT]
+
+
+@pytest.mark.parametrize("variant", [KEPT, CHOSEN_AGAIN])
+def test_the_first_seed_gives_the_main_check(checks, variant):
+    check = checks[variant]
     main = run_check(DATA, SETTINGS, synthetic_names())[VERSION]
     assert check.seeds == (3, 4, 5)
     for key, run in main.runs.items():
@@ -51,7 +60,7 @@ def test_only_the_random_numbers_of_the_models_change(check):
     assert check.same_choice[0]
 
 
-def test_settings_are_kept_even_if_the_validation_would_choose_others(monkeypatch):
+def test_the_variants_differ_only_if_the_validation_chooses_other_settings(monkeypatch):
     chosen = []
 
     def with_other_choice(data, settings, version, map_function):
@@ -66,12 +75,17 @@ def test_settings_are_kept_even_if_the_validation_would_choose_others(monkeypatc
 
     monkeypatch.setattr(elec2_seed_check, "run_base_models", with_other_choice)
     settings = replace(SETTINGS, elec2=replace(ELEC2, model_seeds=2))
-    check = run_seeds(DATA, settings, VERSION, synthetic_names())
+    checks = run_seeds(DATA, settings, VERSION, synthetic_names())
+    check, again = checks[KEPT], checks[CHOSEN_AGAIN]
     main = check.main.base.chosen
     assert [seed for seed, _ in chosen] == [3, 4, 4]  # seed 4 is fitted again
     assert chosen[1][1] != main and chosen[2][1] == main
     assert check.results[1].base.chosen == main
-    assert check.same_choice == [True, False]
+    assert again.results[1].base.chosen == chosen[1][1]
+    assert again.results[0] is check.results[0]
+    # Delta and the setting of the constant step come from the main seed in both variants.
+    assert (again.delta, again.main.step) == (check.delta, check.main.step)
+    assert check.same_choice == again.same_choice == [True, False]
 
 
 def made_up_check(check, step_errors, fixed_errors):
@@ -84,7 +98,7 @@ def made_up_check(check, step_errors, fixed_errors):
             runs[key] = replace(runs[key], forecast=np.abs(y - np.sqrt(step)))
         runs[fixed] = replace(runs[fixed], forecast=np.abs(y - np.sqrt(other)))
         results.append(replace(result, runs=runs))
-    return SeedCheck(check.version, check.seeds, results, check.same_choice)
+    return SeedCheck(check.version, check.variant, check.seeds, results, check.same_choice)
 
 
 def test_spread_wins_and_answers_match_hand_calculation(check, tmp_path):
@@ -130,6 +144,7 @@ def test_tables_and_summary_agree_with_the_runs(check, tmp_path):
     assert float(models["LR"]["odchylenie standardowe między ziarnami"]) == pytest.approx(0)
     assert float(models["RF"]["odchylenie standardowe między ziarnami"]) > 0
     assert "ziarna modeli 3-5" in summary(check)
+    assert "ustawienia modeli jak dziś" in summary(check)
 
 
 def test_the_test_period_is_not_read(tmp_path):

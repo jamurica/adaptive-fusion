@@ -1,11 +1,12 @@
 """Repeat the Elec2 check with other random seeds of the base models.
 
-Random forest, XGBoost and MLP depend on random numbers, so another seed gives slightly different
-forecasts. This check shows how much of the results of elec2_check comes from one such draw.
+Random forest and MLP depend on random numbers, so another seed gives slightly different forecasts.
+This check shows how much of the results of elec2_check comes from one such draw.
 
-Only the random numbers of the base models change. The settings of the models and of the fusion
-methods, delta and the blocks drawn for the intervals stay as in elec2_check. The first seed is the
-one used there. All seeds are reported and none of them is chosen.
+There are two variants. In the first one only the random numbers of the base models change. In the
+second one the validation also chooses the settings of the models again for every seed. In both, the
+settings of the fusion methods, delta and the blocks drawn for the intervals stay as in elec2_check.
+The first seed is the one used there. All seeds are reported and none of them is chosen.
 
 Run: python -m adaptive_fusion.elec2_seed_check
 It needs data/elec2.csv and the tables of comparison_check. The test period is not read at all.
@@ -34,17 +35,27 @@ from adaptive_fusion.elec2_check import (
     run_fusion,
 )
 from adaptive_fusion.elec2_data import DATA_PATH, Elec2Data, load_elec2
-from adaptive_fusion.fusion_check import EQUAL, FIXED, WITH, Key, write_tables
+from adaptive_fusion.fusion_check import FIXED, WITH, Key, write_tables
 from adaptive_fusion.setting_choice import SYNTHETIC_DIR
 
 OUTPUT_DIR = Path("results/elec2_seeds")
+# Names of the variants, which are also names of folders, and their Polish descriptions.
+KEPT, CHOSEN_AGAIN = "kept_settings", "chosen_again"
+VARIANTS = {
+    KEPT: "ustawienia modeli jak dziś",
+    CHOSEN_AGAIN: "ustawienia modeli wybrane od nowa dla każdego ziarna",
+}
 
 
 @dataclass(frozen=True, eq=False)
 class SeedCheck:
-    """Results of one version of the features. The first seed is the one used in elec2_check."""
+    """Results of one version of the features and one variant.
+
+    The first seed is the one used in elec2_check.
+    """
 
     version: str
+    variant: str
     seeds: tuple[int, ...]
     results: list[Elec2Result]  # one per seed
     same_choice: list[bool]  # would the validation choose the same model settings again?
@@ -101,24 +112,32 @@ def run_seeds(
     synthetic: dict[str, tuple[str, str | None]],
     map_function=map,
     report: Callable[[str], None] = lambda text: None,
-) -> SeedCheck:
-    """Run the check for the main seed and the numbers right after it."""
+) -> dict[str, SeedCheck]:
+    """Run both variants for the main seed and the numbers right after it."""
     first = settings.config.seed
     seeds = tuple(range(first, first + settings.elec2.model_seeds))
-    results, same_choice, chosen = [], [], None
+    results: dict[str, list[Elec2Result]] = {KEPT: [], CHOSEN_AGAIN: []}
+    same_choice, chosen = [], None
     for seed in seeds:
         seeded = replace(settings, config=replace(settings.config, seed=seed))
         base = run_base_models(data, seeded, version, map_function)
+        # These settings hold the main seed, so the intervals draw the same blocks for every seed.
+        again = run_fusion(base, settings, version, synthetic, map_function)
         chosen = chosen or base.chosen
         same_choice.append(base.chosen == chosen)
+        kept = again
         if not same_choice[-1]:
-            # The validation would choose other settings now, but only the seed may change.
+            # The validation chose other settings, but in this variant only the seed may change.
             frozen = replace(seeded, model_grids=frozen_grids(chosen))
             base = run_base_models(data, frozen, version, map_function)
-        # These settings hold the main seed, so the intervals draw the same blocks for every seed.
-        results.append(run_fusion(base, settings, version, synthetic, map_function))
+            kept = run_fusion(base, settings, version, synthetic, map_function)
+        results[KEPT].append(kept)
+        results[CHOSEN_AGAIN].append(again)
         report(f"Cechy {version}: ziarno {seed} gotowe.")
-    return SeedCheck(version, seeds, results, same_choice)
+    return {
+        variant: SeedCheck(version, variant, seeds, results[variant], same_choice)
+        for variant in VARIANTS
+    }
 
 
 # --- Output ---
@@ -196,7 +215,7 @@ def save_tables(check: SeedCheck, output_dir: Path) -> list[Path]:
                 *(f"wybrany od nowa: {name}" for name in interval),
                 f"wybrany od nowa: {question}",
                 "wybrany od nowa: odpowiedź jak dla obecnego ziarna",
-                "walidacja wybrałaby te same ustawienia modeli",
+                "walidacja wybiera te same ustawienia modeli",
             ],
             seed_rows(check),
         ),
@@ -229,6 +248,7 @@ def summary(check: SeedCheck) -> str:
     """Return a short report in Polish."""
     n = len(check.seeds)
     lines = [f"=== Cechy {check.version}, ziarna modeli {check.seeds[0]}-{check.seeds[-1]} ==="]
+    lines.append(f"Wariant: {VARIANTS[check.variant]}")
     lines.append(f"delta z głównego sprawdzenia: {_number(check.delta, 7)}")
     lines.append("Brier Score i różnice względem stałego kroku x 1000:")
     head = f"{'średnio':>9}{'odch.':>8}{'różnica':>9}{'odch.':>8}{'lepsza':>9}"
@@ -249,10 +269,10 @@ def summary(check: SeedCheck) -> str:
     ):
         lines.append(f"  ta sama odpowiedź, {text}: {answers.count(today)} z {n} ziaren")
     lines.append(
-        f"Walidacja wybrałaby te same ustawienia modeli: {sum(check.same_choice)} z {n} ziaren"
+        f"Walidacja wybiera te same ustawienia modeli: {sum(check.same_choice)} z {n} ziaren"
     )
-    spread = _spread(check.differences(Key(WITH, EQUAL))) / check.delta
-    lines.append(f"Odchylenie różnicy równych wag i stałego kroku: {_number(spread, 1)} delty")
+    spread = _spread(check.errors(check.main.step)) / check.delta
+    lines.append(f"Odchylenie błędu stałego kroku: {_number(spread, 1)} delty")
     return "\n".join(lines)
 
 
@@ -262,7 +282,7 @@ def main(
     synthetic_dir: Path = SYNTHETIC_DIR,
     output_dir: Path = OUTPUT_DIR,
     workers: int | None = None,
-) -> dict[str, SeedCheck]:
+) -> dict[str, dict[str, SeedCheck]]:
     """Run both versions of the features, save the tables and print a summary."""
     start = time.perf_counter()
     if not data_path.exists():
@@ -275,10 +295,10 @@ def main(
     checks = {}
     with ProcessPoolExecutor(workers) as pool:
         for version in settings.elec2.features:
-            check = run_seeds(data, settings, version, synthetic, pool.map, report=print)
-            checks[version] = check
-            save_tables(check, output_dir / version)
-            print(f"\n{summary(check)}\n")
+            checks[version] = run_seeds(data, settings, version, synthetic, pool.map, report=print)
+            for variant, check in checks[version].items():
+                save_tables(check, output_dir / version / variant)
+                print(f"\n{summary(check)}\n")
     print(f"Tabele: {output_dir}")
     seconds = f"{time.perf_counter() - start:.0f}"
     print(f"Czas: {seconds} s (procesy działające równolegle: {workers})")
