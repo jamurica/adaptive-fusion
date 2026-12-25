@@ -26,6 +26,7 @@ from adaptive_fusion.prequential import RunResult, run
 from adaptive_fusion.qp_bayes import QPBayes
 from adaptive_fusion.reference_methods import FixedOptimisedWeights, past_class_share
 from adaptive_fusion.stacking import Stacking
+from adaptive_fusion.stream import batch_slices
 
 N_BATCHES = 8
 LABEL_DEPENDENT_SETUPS = [
@@ -51,10 +52,11 @@ def make_config(label_delay):
     return Config(seed=0, batch_size=BATCH_SIZE, label_delay=label_delay)
 
 
-def first_changed_batch(before, after, batch_size=BATCH_SIZE):
+def first_changed_batch(before, after, batch_size=BATCH_SIZE, sizes=None):
     """Return the first batch whose prediction or weights differ, or None if nothing differs."""
-    for t in range(len(before.weights)):
-        rows = slice(t * batch_size, (t + 1) * batch_size)
+    sizes = [batch_size] * len(before.weights) if sizes is None else sizes
+    for t, (size, end) in enumerate(zip(sizes, np.cumsum(sizes), strict=True)):
+        rows = slice(end - size, end)
         same = (
             np.array_equal(before.fused[rows], after.fused[rows])
             and np.array_equal(before.corrected[rows], after.corrected[rows])
@@ -79,7 +81,7 @@ def check_no_leakage(run_function, method, correction, config, stream=None):
         after = run_function(reverse_labels_from(stream, t, size), method, correction, config)
         first_allowed = t + config.label_delay + 1
         expected = first_allowed if first_allowed < n_batches else None
-        changed = first_changed_batch(before, after, size)
+        changed = first_changed_batch(before, after, size, stream.batch_sizes)
         assert changed == expected, f"labels changed from batch {t}"
 
 
@@ -124,7 +126,8 @@ def test_leakage_check_catches_a_loop_that_ignores_the_delay():
 def run_past_class_share(stream, method, correction, config):
     """Adapt the forecast without models to the check, which compares whole runs."""
     p = past_class_share(stream, [0, 1, 1], config)
-    return RunResult(fused=p, corrected=p, weights=np.zeros((N_BATCHES, 1)))
+    n_batches = len(batch_slices(stream, config.batch_size))
+    return RunResult(fused=p, corrected=p, weights=np.zeros((n_batches, 1)))
 
 
 @pytest.mark.parametrize("label_delay", [0, 2])

@@ -20,7 +20,7 @@ from adaptive_fusion.elec2_data import (
 from adaptive_fusion.fusion import WeightingMethod, combine
 from adaptive_fusion.history import History
 from adaptive_fusion.prequential import RunResult
-from adaptive_fusion.stream import Stream, iter_batches
+from adaptive_fusion.stream import Stream, batch_slices, iter_batches
 from adaptive_fusion.synthetic import generate, old_probability
 
 BATCH_SIZE = 5
@@ -67,9 +67,9 @@ def make_stream(n=38, n_models=3):
 
 def reverse_labels_from(stream, t, batch_size=BATCH_SIZE):
     """Return the same stream with all labels reversed from batch t onwards."""
-    y = stream.y.copy()
-    y[t * batch_size :] = 1 - y[t * batch_size :]
-    return Stream(P=stream.P, y=y, X=stream.X)
+    y, first = stream.y.copy(), batch_slices(stream, batch_size)[t].start
+    y[first:] = 1 - y[first:]
+    return replace(stream, y=y)
 
 
 def model_losses(batches, history):
