@@ -21,7 +21,6 @@ import time
 from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, replace
-from functools import cached_property
 from pathlib import Path
 
 import numpy as np
@@ -29,7 +28,6 @@ import numpy as np
 from adaptive_fusion import elec2_seed_check
 from adaptive_fusion.base_model_check import CONFIG_PATH, SHORT_NAMES
 from adaptive_fusion.base_models import build_stream
-from adaptive_fusion.comparison_check import TUNED
 from adaptive_fusion.config import (
     NbaSettings,
     load_config,
@@ -38,11 +36,21 @@ from adaptive_fusion.config import (
     load_model_grids,
     load_nba_settings,
 )
-from adaptive_fusion.elec2_seed_check import CHOSEN_AGAIN, KEPT, SeedCheck, compare_seeds
-from adaptive_fusion.fusion_check import EQUAL, FIXED, SHARE, WITH, Key, write_tables
+from adaptive_fusion.elec2_seed_check import (
+    CHOSEN_AGAIN,
+    EXCESS_COLUMNS,
+    KEPT,
+    MEAN_COLUMNS,
+    SeedCheck,
+    compare_seeds,
+    excess_rows,
+    mean_rows,
+    save_verdict,
+    verdict_summary,
+)
+from adaptive_fusion.fusion_check import SHARE, write_tables
 from adaptive_fusion.nba_absences import (
     AbsenceReport,
-    Estimate,
     ScoredGames,
     absence_index,
     describe_absences,
@@ -61,12 +69,15 @@ from adaptive_fusion.nba_features import build_features
 from adaptive_fusion.nba_figures import X_LABEL, save_absence_figure
 from adaptive_fusion.real_check import (
     ACCURATE,
-    CALM,
+    INTERVAL_ENDS,
     BaseResult,
+    Estimate,
     RealCheckSettings,
     RealResult,
-    block_bootstrap,
+    block_lines,
+    block_tables,
     choose_and_fit,
+    estimate_text,
     load_synthetic,
     number_text,
     run_methods,
@@ -214,49 +225,6 @@ class NbaResult(RealResult):
         rows = [[name, "", "", self.scores(p)[2]] for name, p in self.guesses.items()]
         return [*rows, [HOME_SHARE, *self.scores(self.references[HOME_SHARE])]]
 
-    def compare(self, first: np.ndarray, second: np.ndarray) -> Estimate:
-        """Return the mean of first minus second over the scored games. Both have one value each."""
-        settings = self.settings
-        differences = np.array([(first - second)[rows].mean() for rows in self.batches])
-        differences, sizes = differences[settings.scored], self.sizes[settings.scored]
-        draw = settings.bootstrap_block, settings.bootstrap_samples, settings.config.seed
-        low, high = block_bootstrap(differences, *draw, sizes)
-        return Estimate(float(np.average(differences, weights=sizes)), low, high)
-
-    @cached_property
-    def against_references(self) -> list[tuple[str, str, str, Estimate]]:
-        """Compare every base model without the correction with every reference point.
-
-        For the Brier Score minus is better, for the accuracy plus is better.
-        """
-        y, rows = self.base.stream.y, []
-        for model, p in zip(SHORT_NAMES, self.base.stream.P.T, strict=True):
-            for name, q in self.references.items():
-                rows.append((model, name, "Brier Score", self.compare((p - y) ** 2, (q - y) ** 2)))
-            for name, q in self.guesses.items():
-                hits = [((values > 0.5) == y).astype(float) for values in (p, q)]
-                rows.append((model, name, "trafność", self.compare(*hits)))
-        return rows
-
-    @property
-    def better_models(self) -> list[str]:
-        """Models clearly better than both probabilities: both intervals lie below zero."""
-        clear = {model: True for model in SHORT_NAMES}
-        for model, _, measure, difference in self.against_references:
-            if measure == "Brier Score":
-                clear[model] &= difference.high < 0
-        return [model for model, value in clear.items() if value]
-
-    def synthetic_excess(self, delta: float) -> dict[tuple[str, str], float]:
-        """Say how much the settings from artificial data lose to the best ones here, in deltas."""
-        excess = {}
-        for name in TUNED:
-            best = self.error(self.keys(name)[self.choices[name].accurate])
-            for label, key in zip((ACCURATE, CALM), self.synthetic[name], strict=True):
-                if key is not None:
-                    excess[name, label] = (self.error(key) - best) / delta
-        return excess
-
     def base_notes(self) -> list[str]:
         lines = [
             f"UWAGA: {name} ma podejrzanie mały błąd. Sprawdź, czy nie ma wycieku."
@@ -267,53 +235,17 @@ class NbaResult(RealResult):
         return [*lines, f"Wyraźnie lepsze od obu stałych prognoz (Brier Score): {better}"]
 
     def extra_tables(self) -> dict[str, tuple[list, list]]:
-        ends = ["przybliżony przedział 95%, od", "przybliżony przedział 95%, do"]
         nba = self.settings.nba
-        blocks = [
-            [block, row.method, row.choice, row.source, str(row.key.method)]
-            + [*self.difference(row.key, block=block)]
-            for block in (nba.bootstrap_block, *nba.bootstrap_other_blocks)
-            for row in self.main_rows
-        ]
-        fixed, equal = Key(WITH, FIXED), Key(WITH, EQUAL)
-        needed = [
-            [block, *self.difference(self.step, fixed, block)]
-            + [*self.difference(self.step, equal, block)]
-            for block in (nba.bootstrap_block, *nba.bootstrap_other_blocks)
-        ]
         return {
             "references.csv": (
-                ["model bez korekty", "punkt odniesienia", "miara", "różnica", *ends],
+                ["model bez korekty", "punkt odniesienia", "miara", "różnica", *INTERVAL_ENDS],
                 [[*row[:3], *row[3]] for row in self.against_references],
             ),
-            "block_lengths.csv": (
-                [
-                    "długość bloku",
-                    "metoda",
-                    "ustawienie wybrane jako",
-                    "wybrane na",
-                    "ustawienie",
-                    "różnica Brier Score względem stałego kroku",
-                    *ends,
-                ],
-                blocks,
-            ),
-            "change_needed_blocks.csv": (
-                ["długość bloku", "stały krok minus stałe zoptymalizowane wagi", *ends]
-                + ["stały krok minus równe wagi", *(f"równe wagi: {end}" for end in ends)],
-                needed,
-            ),
+            **block_tables(self, [nba.bootstrap_block, *nba.bootstrap_other_blocks]),
         }
 
     def extra_lines(self) -> list[str]:
-        nba = self.settings.nba
-        lines = ["", "Najlepszy stały krok x 1000, inne długości bloków:"]
-        for block in nba.bootstrap_other_blocks:
-            for name in (FIXED, EQUAL):
-                values = self.difference(self.step, Key(WITH, name), block)
-                mean, low, high = (number_text(1000 * v, 2) for v in values)
-                lines.append(f"  bloki po {block}, minus {name}: {mean} [{low}; {high}]")
-        return lines
+        return block_lines(self, self.settings.nba.bootstrap_other_blocks)
 
 
 def run_seeds(
@@ -356,29 +288,6 @@ def answer_rows(check: SeedCheck, index: np.ndarray, absences: AbsenceReport) ->
         rows[-1] += [f"{sum(value <= 1 for value in accurate)} z {len(accurate)}"]
         rows[-1] += [", ".join(order), drift_verdict(absences.chance, bool(order))]
         rows[-1] += [*result.gain_from_equal, "tak" if result.old_answer else "nie"]
-    return rows
-
-
-def mean_rows(check: SeedCheck) -> list[list]:
-    """Average the errors and the movement of the weights over the seeds, not the forecasts."""
-    rows = []
-    for row in check.main.main_rows:
-        errors = check.errors(row.key)
-        movements = np.array([result.movement(row.key) for result in check.results])
-        rows.append([row.method, row.choice, row.source, str(row.key.method)])
-        rows[-1] += [float(errors[0]), float(errors.mean()), float(errors.std(ddof=1))]
-        rows[-1] += [float(movements[0]), float(movements.mean())]
-        rows[-1].append(float(check.differences(row.key).mean()))
-    return rows
-
-
-def excess_rows(check: SeedCheck) -> list[list]:
-    every = [result.synthetic_excess(check.delta) for result in check.results]
-    rows = []
-    for name, label in every[0]:
-        values = np.array([excess[name, label] for excess in every])
-        rows.append([name, label, float(values[0]), float(values.mean())])
-        rows[-1] += [int(np.sum(values <= 1)), len(values)]
     return rows
 
 
@@ -440,11 +349,6 @@ def absence_tables(report: AbsenceReport) -> dict[str, tuple[list, list]]:
     }
 
 
-def _estimate(value: Estimate, digits: int = 3, factor: float = 1) -> str:
-    mean, low, high = (number_text(factor * v, digits) for v in value)
-    return f"{mean} [{low}; {high}]"
-
-
 def absence_summary(report: AbsenceReport) -> str:
     """Return a short report in Polish."""
     chance = report.chance
@@ -466,17 +370,17 @@ def absence_summary(report: AbsenceReport) -> str:
     lines.append(f"Autokorelacja indeksu jednego zespołu, opóźnienie w meczach: {values}")
     lines.append("Brier Score w trzech grupach meczów (większy z dwóch indeksów):")
     for row in report.error_groups:
-        texts = f"stały krok {_estimate(row.step, 4)}, równe wagi {_estimate(row.equal, 4)}"
+        texts = f"stały krok {estimate_text(row.step, 4)}, równe wagi {estimate_text(row.equal, 4)}"
         lines.append(f"  {row.group:<15}{row.games} meczów: {texts}")
         models = zip(SHORT_NAMES, row.models, strict=True)
         lines.append(f"{'':<17}" + ", ".join(f"{n} {number_text(v)}" for n, v in models))
     lines.append("Korelacje rang:")
-    lines.append(f"  indeks paczki a błąd równych wag: {_estimate(report.with_error)}")
-    lines.append(f"  indeks paczki a następny ruch wag: {_estimate(report.with_movement)}")
-    lines.append(f"  różnica indeksów a etykieta - prognoza: {_estimate(report.direction)}")
+    lines.append(f"  indeks paczki a błąd równych wag: {estimate_text(report.with_error)}")
+    lines.append(f"  indeks paczki a następny ruch wag: {estimate_text(report.with_movement)}")
+    lines.append(f"  różnica indeksów a etykieta - prognoza: {estimate_text(report.direction)}")
     lines.append("Etykieta minus prognoza stałego kroku w trzech grupach meczów:")
     for row in report.direction_groups:
-        lines.append(f"  {row.group:<28}{_estimate(row.surprise)}")
+        lines.append(f"  {row.group:<28}{estimate_text(row.surprise)}")
     order = ", ".join(report.changed_order) or "brak"
     lines.append(f"Pary modeli z wyraźnie inną kolejnością w dwóch grupach: {order}")
     lines.append(f"Wewnątrz sezonów: {report.verdict}")
@@ -531,20 +435,10 @@ def main(
     if n_seeds > 1:
         for variant in (KEPT, CHOSEN_AGAIN):
             elec2_seed_check.save_tables(checks[variant], output_dir / "seeds" / variant)
-        header_of_means = [
-            "metoda",
-            "ustawienie wybrane jako",
-            "wybrane na",
-            "ustawienie",
-            "Brier Score, główne ziarno",
-            "średni Brier Score",
-            "odchylenie standardowe między ziarnami",
-            "ruch wag, główne ziarno",
-            "średni ruch wag",
-            "średnia różnica względem stałego kroku",
-        ]
-        write_tables({"means.csv": (header_of_means, mean_rows(again))}, output_dir / "seeds")
-        print(f"{elec2_seed_check.summary(again)}\n")
+        write_tables({"means.csv": (MEAN_COLUMNS, mean_rows(again))}, output_dir / "seeds")
+        blocks = [nba.bootstrap_block, *nba.bootstrap_other_blocks]
+        save_verdict(again, output_dir / "seeds", blocks)
+        print(f"{elec2_seed_check.summary(again)}\n\n{verdict_summary(again)}\n")
 
     # Only now, after all forecasts, are the player rows read.
     players = load_players(data_dir, nba)
@@ -555,11 +449,7 @@ def main(
     tables = {
         **absence_tables(absences),
         "synthetic_settings.csv": (header, synthetic_rows),
-        "synthetic_excess.csv": (
-            ["metoda", "ustawienie z danych syntetycznych", "strata w deltach, główne ziarno"]
-            + ["średnia strata w deltach", "ziarna ze stratą do 1 delty", "liczba ziaren"],
-            excess_rows(again),
-        ),
+        "synthetic_excess.csv": (EXCESS_COLUMNS, excess_rows(again)),
         "answers.csv": (
             ["ziarno", "liczba modeli lepszych od obu stałych prognoz", "te modele"]
             + ["czy zmienianie wag było potrzebne", "najlepszy stały krok"]
@@ -577,7 +467,7 @@ def main(
     print("\nOdpowiedzi dla każdego ziarna (lepsze modele, zmienianie wag, ustawienia, absencje,")
     print("najlepszy stały krok minus równe wagi x 1000):")
     for seed, _, better, needed, _, good, _, verdict, *change, old in answers:
-        values = _estimate(Estimate(*change), 2, 1000)
+        values = estimate_text(Estimate(*change), 2, 1000)
         print(
             f"  {seed}: {better or 'żaden'}; {needed} (dawniej {old}); {good}; {verdict}; {values}"
         )

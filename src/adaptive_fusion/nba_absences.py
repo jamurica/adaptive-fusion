@@ -15,7 +15,7 @@ import numpy as np
 from adaptive_fusion.base_model_check import SHORT_NAMES
 from adaptive_fusion.fusion_check import EQUAL, WITH, Key
 from adaptive_fusion.nba_data import Games, PlayerRows
-from adaptive_fusion.real_check import RealResult, draw_blocks, interval
+from adaptive_fusion.real_check import Estimate, RealResult, draw_blocks, interval
 
 N_GROUPS = 3
 GROUPS = ("mało absencji", "średnio", "dużo absencji")
@@ -89,19 +89,6 @@ def rank_correlation(a: np.ndarray, b: np.ndarray) -> float:
 def mean_of_known(values) -> float:
     known = [value for value in values if np.isfinite(value)]
     return float(np.mean(known)) if known else np.nan
-
-
-class Estimate(NamedTuple):
-    """A number with its approximate 95% interval."""
-
-    value: float
-    low: float
-    high: float
-
-    @property
-    def is_clear(self) -> bool:
-        """The interval leaves out zero."""
-        return self.low > 0 or self.high < 0
 
 
 def equal_groups(values: np.ndarray) -> list[np.ndarray]:

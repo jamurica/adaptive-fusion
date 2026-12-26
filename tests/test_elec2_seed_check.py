@@ -11,13 +11,22 @@ from adaptive_fusion.elec2_data import DAY, to_data
 from adaptive_fusion.elec2_seed_check import (
     CHOSEN_AGAIN,
     KEPT,
+    MAIN_SEED,
+    NEGLIGIBLE,
+    NOT_SHOWN,
+    YES,
     SeedCheck,
+    always,
+    compare_seeds,
     frozen_grids,
     run_seeds,
     save_tables,
+    save_verdict,
     summary,
+    verdict_summary,
 )
-from adaptive_fusion.fusion_check import EQUAL, FIXED, WITH, Key
+from adaptive_fusion.fusion_check import EQUAL, FIXED, WITH, WITHOUT, Key
+from adaptive_fusion.real_check import block_bootstrap, draw_blocks, seed_bootstrap
 
 # The small MLP has only 50 iterations to keep the tests fast, so it is expected not to finish.
 pytestmark = pytest.mark.filterwarnings("ignore::sklearn.exceptions.ConvergenceWarning")
@@ -151,6 +160,132 @@ def test_tables_and_summary_agree_with_the_runs(check, tmp_path):
     assert float(models["RF"]["odchylenie standardowe między ziarnami"]) > 0
     assert "ziarna modeli 3-5" in summary(check)
     assert "ustawienia modeli jak dziś" in summary(check)
+
+
+# --- One answer for all seeds ---
+
+
+def test_common_interval_on_an_example_calculated_by_hand():
+    # The blocks are as long as the data, so only the seeds are drawn. The means of the seeds,
+    # weighted by the sizes, are (1 * 0 + 3 * 4) / 4 = 3 and (1 * 4 + 3 * 0) / 4 = 1. Two draws of
+    # a seed give 1, 2 or 3.
+    values, sizes = np.array([[0.0, 4.0], [4.0, 0.0]]), np.array([1, 3])
+    assert seed_bootstrap(values, 2, 400, seed=1, sizes=sizes) == pytest.approx((2, 1, 3))
+
+
+def test_common_interval_matches_a_plain_loop():
+    rng = np.random.default_rng(5)
+    values, sizes = rng.normal(size=(4, 12)), rng.integers(50, 600, size=12)
+    drawn = draw_blocks(12, 3, 50, seed=7)
+    seeds = np.random.default_rng([7, 1]).integers(0, 4, size=(50, 4))
+    means = []
+    for batches, chosen in zip(drawn, seeds, strict=True):
+        own = [np.sum((values[s] * sizes)[batches]) / np.sum(sizes[batches]) for s in chosen]
+        means.append(np.mean(own))
+    expected = np.quantile(means, [0.025, 0.975])
+    found = seed_bootstrap(values, 3, 50, seed=7, sizes=sizes)
+    assert (found.low, found.high) == pytest.approx(expected)
+
+
+def test_every_draw_takes_the_same_batches_for_all_seeds():
+    values = np.random.default_rng(2).normal(size=20)
+    alone = block_bootstrap(values, 5, 300, seed=1)
+    # With other batches for every seed ten equal seeds would give a narrower interval.
+    for n_seeds in (1, 10):
+        found = seed_bootstrap(np.tile(values, (n_seeds, 1)), 5, 300, seed=1)
+        assert (found.low, found.high) == pytest.approx(alone)
+
+
+@pytest.mark.parametrize(
+    ("step", "fixed", "equal", "text"),
+    [
+        ([0.10, 0.10, 0.10], [0.11, 0.12, 0.13], [0.13, 0.13, 0.13], YES),
+        # The gain over fixed weights is clear, but delta is at least 0.3% of 0.13.
+        ([0.10, 0.10, 0.10], [0.1001] * 3, [0.13, 0.13, 0.13], NEGLIGIBLE),
+        ([0.10, 0.10, 0.10], [0.13, 0.13, 0.13], [0.1001] * 3, NEGLIGIBLE),
+        # One of the three seeds is worse. It is drawn three times in 1 of 27 draws.
+        ([0.10, 0.12, 0.10], [0.11, 0.11, 0.11], [0.13, 0.13, 0.13], NOT_SHOWN),
+        ([0.10, 0.10, 0.10], [0.13, 0.13, 0.13], [0.10, 0.10, 0.10], NOT_SHOWN),
+    ],
+)
+def test_one_answer_for_all_seeds(check, step, fixed, equal, text):
+    changed = made_up_check(check, step, fixed, equal)
+    verdict = changed.verdict()
+    assert verdict.text == text
+    assert verdict.from_fixed.value == pytest.approx(np.mean(step) - np.mean(fixed))
+    assert verdict.from_equal.value == pytest.approx(np.mean(step) - np.mean(equal))
+    assert text in verdict_summary(changed)
+
+
+def test_the_step_is_chosen_again_for_every_seed(check):
+    # The best window is the first one for the first seed and the other one for the rest.
+    y, results = check.main.base.stream.y, []
+    for i, result in enumerate(check.results):
+        runs = dict(result.runs)
+        for j, key in enumerate(result.keys("stały krok")):
+            error = 0.10 if (j == 0) == (i == 0) else 0.12
+            runs[key] = replace(runs[key], forecast=np.abs(y - np.sqrt(error)))
+        results.append(replace(result, runs=runs))
+    changed = SeedCheck(check.version, check.variant, check.seeds, results, check.same_choice)
+    assert changed.pooled(lambda result: result.step).value == pytest.approx(0.10)
+    kept = changed.pooled(always(changed.main.step))
+    assert kept.value == pytest.approx((0.10 + 0.12 + 0.12) / 3)
+    alone = changed.pooled(always(changed.main.step), seeds=MAIN_SEED)
+    assert alone.value == pytest.approx(0.10)
+
+
+def test_the_answer_can_be_repeated_from_the_saved_errors(check, tmp_path):
+    tables = read_tables(save_verdict(check, tmp_path, [4, 2]))
+    rows = tables["batch_errors.csv"]
+    assert len(rows) == 3 * 16
+    sizes = np.array([int(row["obserwacje"]) for row in rows]).reshape(3, 16)
+    step, equal = (
+        np.array([float(row[name]) for row in rows]).reshape(3, 16)
+        for name in ("stały krok wybrany dla ziarna", EQUAL)
+    )
+    verdict = check.verdict()
+    assert seed_bootstrap(step - equal, 4, 200, 3, sizes[0]) == pytest.approx(verdict.from_equal)
+    main = tables["verdict.csv"][0]
+    assert float(main["stały krok minus równe wagi"]) == pytest.approx(
+        verdict.from_equal.value, abs=1e-6
+    )
+    assert main["czy zmienianie wag było potrzebne"] == verdict.text
+    assert [row["długość bloku"] for row in tables["verdict.csv"]] == ["4", "4", "4", "4", "2"]
+
+
+def test_plain_mean_over_batches_is_different_from_the_mean_over_rows(check):
+    results = []
+    for result in check.results:
+        changed = replace(result)
+        # Pretend that the first half of the batches has three times as many rows.
+        vars(changed)["sizes"] = np.repeat([3, 1], [16, 8]) * 48
+        results.append(changed)
+    other = SeedCheck(check.version, check.variant, check.seeds, results, check.same_choice)
+    equal = always(Key(WITH, EQUAL))
+    errors = np.array([r.batch_errors(Key(WITH, EQUAL))[8:] for r in check.results]).mean(axis=0)
+    weighted = np.average(errors, weights=np.repeat([3, 1], 8))
+    assert other.pooled(equal).value == pytest.approx(weighted)
+    assert other.pooled(equal, by_batch=True).value == pytest.approx(errors.mean())
+
+
+def test_best_step_without_the_correction_comes_from_the_same_settings(check):
+    main = check.main
+    errors = {key.method: main.error(Key(WITHOUT, key.method)) for key in main.keys("stały krok")}
+    assert main.step_without == Key(WITHOUT, min(errors, key=errors.get))
+
+
+def test_one_variant_can_be_left_out(checks):
+    ready = dict(zip((3, 4, 5), checks[CHOSEN_AGAIN].results, strict=True))
+    found = compare_seeds(
+        SETTINGS,
+        VERSION,
+        (3, 4, 5),
+        lambda settings: ready[settings.config.seed].base,
+        lambda base: next(r for r in ready.values() if r.base is base),
+        variants=[CHOSEN_AGAIN],
+    )
+    assert list(found) == [CHOSEN_AGAIN]
+    assert found[CHOSEN_AGAIN].results == checks[CHOSEN_AGAIN].results
 
 
 def test_the_test_period_is_not_read(tmp_path):

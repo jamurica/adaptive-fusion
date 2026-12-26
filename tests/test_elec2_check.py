@@ -285,9 +285,9 @@ def test_block_means_leave_out_an_incomplete_block():
 
 
 def test_every_setting_is_run(result):
-    # Four models, equal weights twice, fixed weights, 2 settings of 7 methods and the constant
-    # step without the correction.
-    assert len(result.runs) == 4 + 2 + 1 + 7 * 2 + 2
+    # Four models, equal and fixed weights twice, 2 settings of 7 methods and the constant step
+    # without the correction.
+    assert len(result.runs) == 4 + 2 + 2 + 7 * 2 + 2
     for key, method in result.runs.items():
         assert method.forecast.shape == (24 * DAY,)
         assert (method.parameters is None) == (key.correction == WITHOUT)
@@ -485,7 +485,7 @@ def test_default_settings_give_the_agreed_batches():
     assert (settings.n_warmup, settings.scored) == (63, slice(63, 189))
     assert (settings.warmup_text, settings.scored_text) == ("377-439", "440-565")
     # 24 settings of each of the 7 methods, and the constant step without the correction.
-    assert len(build_methods(settings)) == 4 + 2 + 1 + 7 * 24 + 24
+    assert len(build_methods(settings)) == 4 + 2 + 2 + 7 * 24 + 24
     assert {DMA, QP_BAYES} < set(CALM_METHODS)
 
 

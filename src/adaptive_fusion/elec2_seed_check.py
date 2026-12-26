@@ -10,7 +10,7 @@ The first seed is the one used there. All seeds are reported and none of them is
 
 Run: python -m adaptive_fusion.elec2_seed_check
 It needs data/elec2.csv and the tables of comparison_check. The test period is not read at all.
-nba_check uses the same code for the NBA data.
+nba_check and bank_check use the same code for their data.
 """
 
 import os
@@ -21,6 +21,7 @@ from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, replace
 from functools import cached_property
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 
@@ -33,14 +34,17 @@ from adaptive_fusion.elec2_check import (
     run_fusion,
 )
 from adaptive_fusion.elec2_data import DATA_PATH, Elec2Data, load_elec2
-from adaptive_fusion.fusion_check import EQUAL, FIXED, WITH, Key, write_tables
+from adaptive_fusion.fusion_check import EQUAL, FIXED, WITH, WITHOUT, Key, write_tables
 from adaptive_fusion.real_check import (
     BaseResult,
+    Estimate,
     RealCheckSettings,
     RealResult,
     change_helped,
     clearly_better,
+    estimate_text,
     load_synthetic,
+    seed_bootstrap,
 )
 from adaptive_fusion.setting_choice import SYNTHETIC_DIR
 
@@ -53,11 +57,46 @@ VARIANTS = {
 }
 
 
+ALL_SEEDS, MAIN_SEED = slice(None), slice(1)
+
+YES, NEGLIGIBLE = "tak", "tak, ale zysk jest pomijalny"
+NOT_SHOWN = "nie wykazano, że zmienianie wag było potrzebne"
+
+
+def always(key: Key) -> Callable[[RealResult], Key]:
+    """Choose the same method for every seed."""
+    return lambda result: key
+
+
+def best_step(result: RealResult) -> Key:
+    return result.step
+
+
+class Verdict(NamedTuple):
+    """One answer for all seeds: was changing the weights needed?"""
+
+    from_fixed: Estimate  # constant step minus fixed optimised weights
+    from_equal: Estimate  # constant step minus equal weights
+    delta: float
+
+    @property
+    def needed(self) -> bool:
+        return change_helped(self.from_fixed, self.from_equal)
+
+    @property
+    def text(self) -> str:
+        """A clear gain smaller than delta is negligible. The smaller of the two gains decides."""
+        if not self.needed:
+            return NOT_SHOWN
+        smaller = min(-self.from_fixed.value, -self.from_equal.value)
+        return NEGLIGIBLE if smaller < self.delta else YES
+
+
 @dataclass(frozen=True, eq=False)
 class SeedCheck:
     """Results of one version of the features and one variant.
 
-    The first seed is the one used in the main check, elec2_check or nba_check.
+    The first seed is the one used in the main check, elec2_check, nba_check or bank_check.
     """
 
     version: str
@@ -117,6 +156,46 @@ class SeedCheck:
         """The same, but the best constant step is chosen again for every seed."""
         return [result.change_was_needed for result in self.results]
 
+    def pooled(
+        self,
+        first: Callable[[RealResult], Key],
+        second: Callable[[RealResult], Key] | None = None,
+        block: int | None = None,
+        by_batch: bool = False,
+        seeds: slice = ALL_SEEDS,
+    ) -> Estimate:
+        """Return the mean over the seeds of the first error minus the second one, or of the first.
+
+        first and second choose a method in the result of one seed, so the best constant step may
+        differ between the seeds. With by_batch every batch counts the same, and not every row.
+        """
+        settings, results = self.main.settings, self.results[seeds]
+        values = np.array([result.batch_errors(first(result)) for result in results])
+        if second is not None:
+            values = values - [result.batch_errors(second(result)) for result in results]
+        return seed_bootstrap(
+            values[:, settings.scored],
+            block or settings.bootstrap_block,
+            settings.bootstrap_samples,
+            settings.config.seed,
+            None if by_batch else self.main.sizes[settings.scored],
+        )
+
+    def verdict(
+        self,
+        step: Callable[[RealResult], Key] | None = None,
+        block: int | None = None,
+        by_batch: bool = False,
+        seeds: slice = ALL_SEEDS,
+    ) -> "Verdict":
+        """Answer once for all seeds. The best constant step is chosen again for every seed."""
+        step = step or best_step
+        fixed, equal = (
+            self.pooled(step, always(Key(WITH, name)), block, by_batch, seeds)
+            for name in (FIXED, EQUAL)
+        )
+        return Verdict(fixed, equal, self.delta)
+
 
 def frozen_grids(chosen: dict[str, dict]) -> ModelGrids:
     """Return grids that hold only the chosen setting of every model."""
@@ -151,8 +230,9 @@ def compare_seeds(
     fit_base: Callable[[RealCheckSettings], BaseResult],
     fuse: Callable[[BaseResult], RealResult],
     report: Callable[[str], None] = lambda text: None,
+    variants: Sequence[str] = (KEPT, CHOSEN_AGAIN),
 ) -> dict[str, SeedCheck]:
-    """Run both variants for the given seeds. The first one must be the seed of the main check.
+    """Run the variants for the given seeds. The first one must be the seed of the main check.
 
     fit_base fits the base models with the seed and the grids from the settings it gets. fuse runs
     the fusion methods on them, always with the settings of the main check.
@@ -169,7 +249,7 @@ def compare_seeds(
         chosen = chosen or base.chosen
         same_choice.append(base.chosen == chosen)
         kept = again
-        if not same_choice[-1]:
+        if not same_choice[-1] and KEPT in variants:
             # The validation chose other settings, but in this variant only the seed may change.
             kept = fuse(fit_base(replace(seeded, model_grids=frozen_grids(chosen))))
         results[KEPT].append(kept)
@@ -177,7 +257,7 @@ def compare_seeds(
         report(f"{again.heading}: ziarno {seed} gotowe.")
     return {
         variant: SeedCheck(version, variant, tuple(seeds), results[variant], same_choice)
-        for variant in VARIANTS
+        for variant in variants
     }
 
 
@@ -219,6 +299,115 @@ def seed_rows(check: SeedCheck) -> list[list]:
         rows[-1] += [*check.gains_from_equal[i], _yes(check.old_answers[i])]
         rows[-1] += [*result.gain_from_equal, _yes(result.old_answer)]
     return rows
+
+
+MEAN_COLUMNS = [
+    "metoda",
+    "ustawienie wybrane jako",
+    "wybrane na",
+    "ustawienie",
+    "Brier Score, główne ziarno",
+    "średni Brier Score",
+    "odchylenie standardowe między ziarnami",
+    "ruch wag, główne ziarno",
+    "średni ruch wag",
+    "średnia różnica względem stałego kroku",
+]
+EXCESS_COLUMNS = [
+    "metoda",
+    "ustawienie z danych syntetycznych",
+    "strata w deltach, główne ziarno",
+    "średnia strata w deltach",
+    "ziarna ze stratą do 1 delty",
+    "liczba ziaren",
+]
+
+
+def mean_rows(check: SeedCheck) -> list[list]:
+    """Average the errors and the movement of the weights over the seeds, not the forecasts."""
+    rows = []
+    for row in check.main.main_rows:
+        errors = check.errors(row.key)
+        movements = np.array([result.movement(row.key) for result in check.results])
+        rows.append([row.method, row.choice, row.source, str(row.key.method)])
+        rows[-1] += [float(errors[0]), float(errors.mean()), float(errors.std(ddof=1))]
+        rows[-1] += [float(movements[0]), float(movements.mean())]
+        rows[-1].append(float(check.differences(row.key).mean()))
+    return rows
+
+
+def excess_rows(check: SeedCheck) -> list[list]:
+    every = [result.synthetic_excess(check.delta) for result in check.results]
+    rows = []
+    for name, label in every[0]:
+        values = np.array([excess[name, label] for excess in every])
+        rows.append([name, label, float(values[0]), float(values.mean())])
+        rows[-1] += [int(np.sum(values <= 1)), len(values)]
+    return rows
+
+
+def verdict_rows(check: SeedCheck, blocks: Sequence[int]) -> list[list]:
+    """Return the common answer first, and then the same with one thing changed at a time."""
+    first, today = blocks[0], always(check.main.step)
+    again, kept = "wybrany od nowa dla każdego ziarna", f"zawsze {check.main.step.method}"
+    main_seed = f"tylko ziarno {check.seeds[0]}"
+    cases = [(again, "wszystkie", "obserwacje", first, {})]
+    cases.append((kept, "wszystkie", "obserwacje", first, {"step": today}))
+    cases.append((again, main_seed, "obserwacje", first, {"seeds": MAIN_SEED}))
+    cases.append((again, "wszystkie", "paczki", first, {"by_batch": True}))
+    cases += [(again, "wszystkie", "obserwacje", block, {}) for block in blocks[1:]]
+    rows = []
+    for step, seeds, weighting, block, options in cases:
+        verdict = check.verdict(block=block, **options)
+        rows.append([step, seeds, weighting, block, *verdict.from_fixed, *verdict.from_equal])
+        rows[-1] += [f"{verdict.delta:.7f}", verdict.text]
+        rows[-1].append(YES if clearly_better(verdict.from_fixed) else NOT_SHOWN)
+    return rows
+
+
+def batch_error_rows(check: SeedCheck) -> list[list]:
+    """Return the errors behind the answer, so that another rule needs no new calculations."""
+    settings, rows = check.main.settings, []
+    for seed, result in zip(check.seeds, check.results, strict=True):
+        keys = [result.step, check.main.step, result.step_without]
+        keys += [Key(how, name) for name in (FIXED, EQUAL) for how in (WITH, WITHOUT)]
+        errors = np.column_stack([result.batch_errors(key) for key in keys])
+        for i in range(settings.scored.start, settings.scored.stop):
+            # As texts, because write_tables would round the numbers.
+            texts = [repr(float(value)) for value in errors[i]]
+            rows.append([seed, settings.tuning_batch + i, int(result.sizes[i]), *texts])
+    return rows
+
+
+def save_verdict(check: SeedCheck, output_dir: Path, blocks: Sequence[int]) -> list[Path]:
+    """Save the common answer of all seeds. The first length of the blocks is the main one."""
+    ends = ["przybliżony przedział 95%, od", "przybliżony przedział 95%, do"]
+    tables = {
+        "verdict.csv": (
+            ["stały krok", "ziarna", "tyle samo ważą", "długość bloku"]
+            + ["stały krok minus stałe zoptymalizowane wagi", *ends]
+            + ["stały krok minus równe wagi", *(f"równe wagi: {end}" for end in ends)]
+            + ["delta", "czy zmienianie wag było potrzebne", "według starszej zasady"],
+            verdict_rows(check, blocks),
+        ),
+        "batch_errors.csv": (
+            ["ziarno", "paczka", "obserwacje", "stały krok wybrany dla ziarna"]
+            + ["stały krok z głównego ziarna", "stały krok bez korekty wybrany dla ziarna"]
+            + [f"{n}{how}" for n in (FIXED, EQUAL) for how in ("", " bez korekty")],
+            batch_error_rows(check),
+        ),
+    }
+    return write_tables(tables, output_dir)
+
+
+def verdict_summary(check: SeedCheck) -> str:
+    """Return the common answer in Polish."""
+    verdict, n = check.verdict(), len(check.seeds)
+    lines = [f"Jeden werdykt z {n} ziaren. Czy zmienianie wag było potrzebne? {verdict.text}"]
+    for name, value in ((FIXED, verdict.from_fixed), (EQUAL, verdict.from_equal)):
+        lines.append(f"  Stały krok minus {name}, x 1000: {estimate_text(value, 2, 1000)}")
+    lines.append(f"  delta x 1000: {_number(1000 * verdict.delta, 2)}")
+    return "\n".join(lines)
 
 
 def save_tables(check: SeedCheck, output_dir: Path) -> list[Path]:
@@ -351,6 +540,9 @@ def main(
             for variant, check in checks[version].items():
                 save_tables(check, output_dir / version / variant)
                 print(f"\n{summary(check)}\n")
+            again = checks[version][CHOSEN_AGAIN]
+            save_verdict(again, output_dir / version, [settings.bootstrap_block])
+            print(f"{verdict_summary(again)}\n")
     print(f"Tabele: {output_dir}")
     seconds = f"{time.perf_counter() - start:.0f}"
     print(f"Czas: {seconds} s (procesy działające równolegle: {workers})")

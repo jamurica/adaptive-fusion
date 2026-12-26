@@ -1,14 +1,15 @@
 """Everything the checks of the real data sets have in common.
 
 All tuned fusion methods and the reference methods are run on the tuning period, the settings are
-chosen there, and the results go to tables, figures and a summary. elec2_check and nba_check add the
-data, the features and the reference forecasts of their data set.
+chosen there, and the results go to tables, figures and a summary. elec2_check, nba_check and
+bank_check add the data, the features and the reference forecasts of their data set.
 
 Batches may have different sizes. Every row counts once in the errors, in their differences and in
 delta. The movement of the weights is a plain sum over the batches.
 """
 
 from abc import ABC, abstractmethod
+from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import cached_property, partial
 from pathlib import Path
@@ -155,13 +156,25 @@ class FittedModels(NamedTuple):
 
 
 def choose_and_fit(
-    X: np.ndarray, y: np.ndarray, periods: Periods, settings: RealCheckSettings, map_function=map
+    X: np.ndarray,
+    y: np.ndarray,
+    periods: Periods,
+    settings: RealCheckSettings,
+    map_function=map,
+    X_choice: np.ndarray | None = None,
 ) -> FittedModels:
-    """Choose the settings of the models by Log Loss, then fit them on the training period."""
+    """Choose the settings of the models by Log Loss, then fit them on the training period.
+
+    X_choice replaces X when the settings are chosen. It is needed if the features learn something
+    from the training rows, because then only the rows used for fitting may be known.
+    """
+    X_choice = X if X_choice is None else X_choice
     grids, seed = settings.model_grids, settings.config.seed
-    columns = tuple(range(X.shape[1]))
+    choice_columns, columns = (tuple(range(values.shape[1])) for values in (X_choice, X))
     pairs = [(name, values) for name in MODEL_NAMES for values in grid_settings(grids, name)]
-    score = partial(_score_pair, X=X, y=y, columns=columns, periods=periods, seed=seed)
+    score = partial(
+        _score_pair, X=X_choice, y=y, columns=choice_columns, periods=periods, seed=seed
+    )
     results = list(map_function(partial(_count_unfinished, score), pairs))
     scores = {name: [] for name in MODEL_NAMES}
     for (name, _), (value, _) in zip(pairs, results, strict=True):
@@ -211,6 +224,7 @@ def build_methods(
     methods[Key(WITH, EQUAL)] = EqualWeights(), correction()
     methods[Key(WITH, FIXED)] = FixedOptimisedWeights(n_warmup), correction()
     methods[Key(WITHOUT, EQUAL)] = EqualWeights(), NoCorrection()
+    methods[Key(WITHOUT, FIXED)] = FixedOptimisedWeights(n_warmup), NoCorrection()
     for step in step_grid(fusion):
         methods[Key(WITH, step)] = ConstantStep(*step), correction()
         methods[Key(WITHOUT, step)] = ConstantStep(*step), NoCorrection()
@@ -271,6 +285,25 @@ def block_bootstrap(
     return interval((differences * sizes)[drawn].sum(axis=1) / sizes[drawn].sum(axis=1))
 
 
+def seed_bootstrap(
+    values: np.ndarray, block: int, samples: int, seed: int, sizes: np.ndarray | None = None
+) -> "Estimate":
+    """Return the mean over the seeds of the base models and its approximate 95% interval.
+
+    values has one row per seed and one column per batch. In every draw the same blocks of batches
+    are used for all seeds, as in block_bootstrap, and then as many seeds as there are rows are
+    drawn with replacement. With one row the interval is that of block_bootstrap.
+    """
+    n_seeds, n_batches = values.shape
+    sizes = np.ones(n_batches) if sizes is None else sizes
+    drawn = draw_blocks(n_batches, block, samples, seed)
+    means = (values * sizes)[:, drawn].sum(axis=2) / sizes[drawn].sum(axis=1)
+    # A separate stream of random numbers, so that the blocks stay the same as elsewhere.
+    seeds = np.random.default_rng([seed, 1]).integers(0, n_seeds, size=(samples, n_seeds))
+    draws = np.take_along_axis(means.T, seeds, axis=1).mean(axis=1)
+    return Estimate(float(np.average(values, axis=1, weights=sizes).mean()), *interval(draws))
+
+
 def margin(gain: float, equal_error: float) -> float:
     """Return delta for real data: the larger part of the gain and of the error of equal weights.
 
@@ -295,6 +328,19 @@ def change_helped(
     not show that changing the weights helps.
     """
     return clearly_better(from_fixed) and clearly_better(from_equal)
+
+
+class Estimate(NamedTuple):
+    """A number with its approximate 95% interval."""
+
+    value: float
+    low: float
+    high: float
+
+    @property
+    def is_clear(self) -> bool:
+        """The interval leaves out zero."""
+        return self.low > 0 or self.high < 0
 
 
 class Row(NamedTuple):
@@ -324,6 +370,16 @@ class RealResult:
     def figure_title(self) -> str:
         """The first words above every figure."""
         return self.settings.name
+
+    @property
+    def references(self) -> dict[str, np.ndarray]:
+        """Forecasts without models that are probabilities."""
+        return {}
+
+    @property
+    def guesses(self) -> dict[str, np.ndarray]:
+        """Forecasts without models that only name the class."""
+        return {}
 
     def reference_rows(self) -> list[list]:
         """Return forecasts without models: name, Brier Score, Log Loss, accuracy, or "" for none.
@@ -453,6 +509,59 @@ class RealResult:
         low, high = block_bootstrap(values, block, samples, seed, sizes)
         return float(np.average(values, weights=sizes)), low, high
 
+    @cached_property
+    def step_without(self) -> Key:
+        """The most accurate constant step without the correction, from the same settings."""
+        keys = [Key(WITHOUT, key.method) for key in self.keys(STEP)]
+        return min(keys, key=self.error)
+
+    def compare(self, first: np.ndarray, second: np.ndarray) -> Estimate:
+        """Return the mean of first minus second over the scored rows."""
+        settings = self.settings
+        differences = np.array([(first - second)[rows].mean() for rows in self.batches])
+        differences, sizes = differences[settings.scored], self.sizes[settings.scored]
+        draw = settings.bootstrap_block, settings.bootstrap_samples, settings.config.seed
+        low, high = block_bootstrap(differences, *draw, sizes)
+        return Estimate(float(np.average(differences, weights=sizes)), low, high)
+
+    @cached_property
+    def against_references(self) -> list[tuple[str, str, str, Estimate]]:
+        """Compare every base model without the correction with every reference point."""
+        return self.compare_with_references(
+            dict(zip(SHORT_NAMES, self.base.stream.P.T, strict=True))
+        )
+
+    def compare_with_references(
+        self, forecasts: dict[str, np.ndarray]
+    ) -> list[tuple[str, str, str, Estimate]]:
+        """Return the name of the forecast, the reference point, the measure and the difference.
+
+        For the Brier Score minus is better, for the accuracy plus is better.
+        """
+        y, rows = self.base.stream.y, []
+        for model, p in forecasts.items():
+            for name, q in self.references.items():
+                rows.append((model, name, "Brier Score", self.compare((p - y) ** 2, (q - y) ** 2)))
+            for name, q in self.guesses.items():
+                hits = [((values > 0.5) == y).astype(float) for values in (p, q)]
+                rows.append((model, name, "trafność", self.compare(*hits)))
+        return rows
+
+    @property
+    def better_models(self) -> list[str]:
+        """Models clearly better than all probabilities: the intervals lie below zero."""
+        return clearly_better_models(self.against_references)
+
+    def synthetic_excess(self, delta: float) -> dict[tuple[str, str], float]:
+        """Say how much the settings from artificial data lose to the best ones here, in deltas."""
+        excess = {}
+        for name in TUNED:
+            best = self.error(self.keys(name)[self.choices[name].accurate])
+            for label, key in zip((ACCURATE, CALM), self.synthetic[name], strict=True):
+                if key is not None:
+                    excess[name, label] = (self.error(key) - best) / delta
+        return excess
+
     @property
     def gain_from_change(self) -> tuple[float, float, float]:
         """Compare the best constant step with fixed optimised weights. Minus: change helped."""
@@ -481,6 +590,15 @@ class RealResult:
         return setting_edges(row.method, row.key.method, settings.fusion, settings.method_grids)
 
 
+def clearly_better_models(rows: list[tuple[str, str, str, Estimate]]) -> list[str]:
+    """Return the names whose Brier Score is clearly smaller than that of every reference point."""
+    clear = {model: True for model, *_ in rows}
+    for model, _, measure, difference in rows:
+        if measure == "Brier Score":
+            clear[model] &= difference.high < 0
+    return [model for model, value in clear.items() if value]
+
+
 def run_methods(
     base: BaseResult, settings: RealCheckSettings, synthetic, map_function=map
 ) -> tuple[dict[Key, MethodRun], dict[str, tuple[Key, Key | None]]]:
@@ -502,6 +620,7 @@ def run_methods(
 # --- Output ---
 
 SCORE_COLUMNS = ("Brier Score", "Log Loss", "trafność przy progu 0,5")
+INTERVAL_ENDS = ("przybliżony przedział 95%, od", "przybliżony przedział 95%, do")
 
 
 def _learning(name: str, settings: RealCheckSettings) -> str:
@@ -537,6 +656,50 @@ def correction_rows(result: RealResult) -> list[list]:
             rows.append([str(method), correction, *result.scores(result.runs[key].forecast)])
             rows[-1].append(result.movement(key))
     return rows
+
+
+def block_tables(result: RealResult, blocks: Sequence[int]) -> dict[str, tuple[list, list]]:
+    """Repeat the differences from the constant step for several lengths of the drawn blocks."""
+    rows = [
+        [block, row.method, row.choice, row.source, str(row.key.method)]
+        + [*result.difference(row.key, block=block)]
+        for block in blocks
+        for row in result.main_rows
+    ]
+    fixed, equal = Key(WITH, FIXED), Key(WITH, EQUAL)
+    needed = [
+        [block, *result.difference(result.step, fixed, block)]
+        + [*result.difference(result.step, equal, block)]
+        for block in blocks
+    ]
+    return {
+        "block_lengths.csv": (
+            [
+                "długość bloku",
+                "metoda",
+                "ustawienie wybrane jako",
+                "wybrane na",
+                "ustawienie",
+                "różnica Brier Score względem stałego kroku",
+                *INTERVAL_ENDS,
+            ],
+            rows,
+        ),
+        "change_needed_blocks.csv": (
+            ["długość bloku", "stały krok minus stałe zoptymalizowane wagi", *INTERVAL_ENDS]
+            + ["stały krok minus równe wagi", *(f"równe wagi: {end}" for end in INTERVAL_ENDS)],
+            needed,
+        ),
+    }
+
+
+def block_lines(result: RealResult, blocks: Sequence[int]) -> list[str]:
+    lines = ["", "Najlepszy stały krok x 1000, inne długości bloków:"]
+    for block in blocks:
+        for name in (FIXED, EQUAL):
+            values = Estimate(*result.difference(result.step, Key(WITH, name), block))
+            lines.append(f"  bloki po {block}, minus {name}: {estimate_text(values, 2, 1000)}")
+    return lines
 
 
 def save_tables(result: RealResult, output_dir: Path) -> list[Path]:
@@ -654,6 +817,11 @@ def number_text(value, digits: int = 4) -> str:
     if value == "" or np.isnan(value):
         return "-"
     return f"{value:.{digits}f}".replace(".", ",")
+
+
+def estimate_text(value: Estimate, digits: int = 3, factor: float = 1) -> str:
+    mean, low, high = (number_text(factor * v, digits) for v in value)
+    return f"{mean} [{low}; {high}]"
 
 
 def summary(result: RealResult) -> str:
