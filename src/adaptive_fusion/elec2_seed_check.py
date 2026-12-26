@@ -33,12 +33,13 @@ from adaptive_fusion.elec2_check import (
     run_fusion,
 )
 from adaptive_fusion.elec2_data import DATA_PATH, Elec2Data, load_elec2
-from adaptive_fusion.fusion_check import FIXED, WITH, Key, write_tables
+from adaptive_fusion.fusion_check import EQUAL, FIXED, WITH, Key, write_tables
 from adaptive_fusion.real_check import (
     BaseResult,
     RealCheckSettings,
     RealResult,
     change_helped,
+    clearly_better,
     load_synthetic,
 )
 from adaptive_fusion.setting_choice import SYNTHETIC_DIR
@@ -94,10 +95,22 @@ class SeedCheck:
         # difference() subtracts its second argument, so minus means that the step is better.
         return [result.difference(self.main.step, fixed) for result in self.results]
 
+    @cached_property
+    def gains_from_equal(self) -> list[tuple[float, float, float]]:
+        """The same comparison with equal weights."""
+        equal = Key(WITH, EQUAL)
+        return [result.difference(self.main.step, equal) for result in self.results]
+
     @property
     def answers(self) -> list[bool]:
         """Was changing the weights needed? The constant step keeps its setting of today."""
-        return [change_helped(gain) for gain in self.gains]
+        pairs = zip(self.gains, self.gains_from_equal, strict=True)
+        return [change_helped(*pair) for pair in pairs]
+
+    @property
+    def old_answers(self) -> list[bool]:
+        """The answers of the older rule, which compared only with fixed optimised weights."""
+        return [clearly_better(gain) for gain in self.gains]
 
     @property
     def answers_of_new_choices(self) -> list[bool]:
@@ -203,6 +216,8 @@ def seed_rows(check: SeedCheck) -> list[list]:
         rows[-1] += [*check.gains[i], _yes(answer), _yes(answer == check.answers[0])]
         rows[-1] += [str(result.step.method), *result.gain_from_change, _yes(new_answer)]
         rows[-1] += [_yes(new_answer == check.answers[0]), _yes(check.same_choice[i])]
+        rows[-1] += [*check.gains_from_equal[i], _yes(check.old_answers[i])]
+        rows[-1] += [*result.gain_from_equal, _yes(result.old_answer)]
     return rows
 
 
@@ -244,6 +259,10 @@ def save_tables(check: SeedCheck, output_dir: Path) -> list[Path]:
                 f"wybrany od nowa: {question}",
                 "wybrany od nowa: odpowiedź jak dla obecnego ziarna",
                 "walidacja wybiera te same ustawienia modeli",
+                *(f"równe wagi: {name}" for name in interval),
+                "odpowiedź według starej zasady",
+                *(f"wybrany od nowa, równe wagi: {name}" for name in interval),
+                "wybrany od nowa: odpowiedź według starej zasady",
             ],
             seed_rows(check),
         ),
@@ -291,11 +310,16 @@ def summary(check: SeedCheck) -> str:
         lines.append(f"{key.method!s:<58}{numbers}")
     today = check.answers[0]
     lines.append(f"Czy zmienianie wag było potrzebne? Obecne ziarno: {_yes(today).upper()}")
-    for text, answers in (
-        ("dzisiejsze ustawienie stałego kroku", check.answers),
-        ("stały krok wybrany od nowa", check.answers_of_new_choices),
+    old = [result.old_answer for result in check.results]
+    for text, answers, old_answers in (
+        ("dzisiejsze ustawienie stałego kroku", check.answers, check.old_answers),
+        ("stały krok wybrany od nowa", check.answers_of_new_choices, old),
     ):
         lines.append(f"  ta sama odpowiedź, {text}: {answers.count(today)} z {n} ziaren")
+        lines.append(
+            f"    odpowiedzi „tak”: {answers.count(True)} z {n}, "
+            f"według starszej zasady {old_answers.count(True)} z {n}"
+        )
     lines.append(
         f"Walidacja wybiera te same ustawienia modeli: {sum(check.same_choice)} z {n} ziaren"
     )

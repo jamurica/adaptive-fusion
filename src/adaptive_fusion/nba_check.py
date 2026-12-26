@@ -275,9 +275,10 @@ class NbaResult(RealResult):
             for block in (nba.bootstrap_block, *nba.bootstrap_other_blocks)
             for row in self.main_rows
         ]
-        fixed = Key(WITH, FIXED)
+        fixed, equal = Key(WITH, FIXED), Key(WITH, EQUAL)
         needed = [
             [block, *self.difference(self.step, fixed, block)]
+            + [*self.difference(self.step, equal, block)]
             for block in (nba.bootstrap_block, *nba.bootstrap_other_blocks)
         ]
         return {
@@ -298,18 +299,20 @@ class NbaResult(RealResult):
                 blocks,
             ),
             "change_needed_blocks.csv": (
-                ["długość bloku", "stały krok minus stałe zoptymalizowane wagi", *ends],
+                ["długość bloku", "stały krok minus stałe zoptymalizowane wagi", *ends]
+                + ["stały krok minus równe wagi", *(f"równe wagi: {end}" for end in ends)],
                 needed,
             ),
         }
 
     def extra_lines(self) -> list[str]:
         nba = self.settings.nba
-        lines = ["", "Stały krok minus stałe zoptymalizowane wagi x 1000, inne długości bloków:"]
+        lines = ["", "Najlepszy stały krok x 1000, inne długości bloków:"]
         for block in nba.bootstrap_other_blocks:
-            values = self.difference(self.step, Key(WITH, FIXED), block)
-            mean, low, high = (number_text(1000 * v, 2) for v in values)
-            lines.append(f"  bloki po {block}: {mean} [{low}; {high}]")
+            for name in (FIXED, EQUAL):
+                values = self.difference(self.step, Key(WITH, name), block)
+                mean, low, high = (number_text(1000 * v, 2) for v in values)
+                lines.append(f"  bloki po {block}, minus {name}: {mean} [{low}; {high}]")
         return lines
 
 
@@ -352,8 +355,7 @@ def answer_rows(check: SeedCheck, index: np.ndarray, absences: AbsenceReport) ->
         rows[-1] += ["tak" if answer else "nie", str(result.step.method)]
         rows[-1] += [f"{sum(value <= 1 for value in accurate)} z {len(accurate)}"]
         rows[-1] += [", ".join(order), drift_verdict(absences.chance, bool(order))]
-        # Fixed weights may lose only because they were learned badly. Equal weights show this.
-        rows[-1] += result.difference(result.step, Key(WITH, EQUAL))
+        rows[-1] += [*result.gain_from_equal, "tak" if result.old_answer else "nie"]
     return rows
 
 
@@ -564,7 +566,8 @@ def main(
             + ["metody, w których ustawienie z danych syntetycznych traci najwyżej 1 deltę"]
             + ["pary modeli z inną kolejnością", "absencje wewnątrz sezonów"]
             + ["najlepszy stały krok minus równe wagi"]
-            + ["przybliżony przedział 95%, od", "przybliżony przedział 95%, do"],
+            + ["przybliżony przedział 95%, od", "przybliżony przedział 95%, do"]
+            + ["zmienianie wag potrzebne według starej zasady"],
             answers,
         ),
     }
@@ -573,9 +576,11 @@ def main(
     print(absence_summary(absences))
     print("\nOdpowiedzi dla każdego ziarna (lepsze modele, zmienianie wag, ustawienia, absencje,")
     print("najlepszy stały krok minus równe wagi x 1000):")
-    for seed, _, better, needed, _, good, _, verdict, *change in answers:
+    for seed, _, better, needed, _, good, _, verdict, *change, old in answers:
         values = _estimate(Estimate(*change), 2, 1000)
-        print(f"  {seed}: {better or 'żaden'}; {needed}; {good}; {verdict}; {values}")
+        print(
+            f"  {seed}: {better or 'żaden'}; {needed} (dawniej {old}); {good}; {verdict}; {values}"
+        )
     print(f"\nTabele i wykresy: {output_dir}")
     seconds = f"{time.perf_counter() - start:.0f}"
     print(f"Czas: {seconds} s (procesy działające równolegle: {workers})")

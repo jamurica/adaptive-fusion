@@ -333,31 +333,49 @@ def test_delta_takes_the_larger_part(gain, equal_error, expected):
     assert margin(gain, equal_error) == pytest.approx(expected)
 
 
+BETTER = np.full(16, 0.05)  # the constant step is better in every batch
+# Better on average, but only because of the first batches, so the interval includes zero.
+UNSURE = np.repeat([0.3, -0.05], [4, 12])
+
+
 @pytest.mark.parametrize(
-    ("better", "needed"),
+    ("over_fixed", "over_equal", "needed", "old_answer"),
     [
-        (np.full(16, 0.05), True),  # the constant step is better in every batch
-        (np.full(16, -0.05), False),
-        (np.zeros(16), False),
-        # Better on average, but only because of the first batches, so the interval includes zero.
-        (np.repeat([0.3, -0.05], [4, 12]), False),
+        (BETTER, BETTER, True, True),
+        (BETTER, np.full(16, 0.01), True, True),
+        # Fixed weights were learned badly: the step beats them, but not equal weights.
+        (BETTER, np.zeros(16), False, True),
+        (BETTER, -BETTER, False, True),
+        (BETTER, UNSURE, False, True),
+        # Beating only equal weights is not enough either.
+        (np.zeros(16), BETTER, False, False),
+        (-BETTER, BETTER, False, False),
+        (UNSURE, BETTER, False, False),
+        (UNSURE, UNSURE, False, False),
     ],
 )
-def test_change_was_needed_only_if_the_whole_interval_is_below_zero(result, better, needed):
+def test_change_was_needed_only_if_both_intervals_are_below_zero(
+    result, over_fixed, over_equal, needed, old_answer
+):
     y = result.base.stream.y
-    gains = np.repeat(np.concatenate([np.zeros(8), better]), DAY)
-    # The error of fixed weights is 0.4 in every row and the error of the constant step is smaller
-    # by the given gain.
-    forecasts = {Key(WITH, FIXED): np.full(y.size, 0.4)}
-    forecasts |= {key: np.full(y.size, 0.4) - gains for key in result.keys(STEP)}
+
+    def in_rows(gains):
+        """Repeat the gains of the scored batches in all their rows. The warm-up has no gain."""
+        return np.repeat(np.concatenate([np.zeros(8), gains]), DAY)
+
+    # The error of the constant step is 0.2 in every row. The other errors are larger by the gain.
+    forecasts = {key: np.full(y.size, 0.2) for key in result.keys(STEP)}
+    forecasts[Key(WITH, FIXED)] = 0.2 + in_rows(over_fixed)
+    forecasts[Key(WITH, EQUAL)] = 0.2 + in_rows(over_equal)
     runs = dict(result.runs)
     for key, squared in forecasts.items():
         runs[key] = replace(runs[key], forecast=np.abs(y - np.sqrt(squared)))
     changed = replace(result, runs=runs)
-    mean, low, high = changed.gain_from_change
-    assert mean == pytest.approx(-better.mean(), abs=1e-12)
-    assert low <= mean + 1e-12 and mean <= high + 1e-12
-    assert changed.change_was_needed == needed
+    pairs = ((changed.gain_from_change, over_fixed), (changed.gain_from_equal, over_equal))
+    for (mean, low, high), gains in pairs:
+        assert mean == pytest.approx(-gains.mean(), abs=1e-12)
+        assert low <= mean + 1e-12 and mean <= high + 1e-12
+    assert (changed.change_was_needed, changed.old_answer) == (needed, old_answer)
 
 
 def test_delta_without_a_gain_is_a_part_of_the_error_of_equal_weights(result):

@@ -280,10 +280,21 @@ def margin(gain: float, equal_error: float) -> float:
     return max(DELTA_SHARE * gain, ERROR_DELTA_SHARE * equal_error)
 
 
-def change_helped(gain: tuple[float, float, float]) -> bool:
-    """Say if the constant step beats fixed weights: the mean and the whole interval are below 0."""
-    mean, _, high = gain
+def clearly_better(difference: tuple[float, float, float]) -> bool:
+    """Say if the first error is clearly smaller: the mean and the whole interval are below 0."""
+    mean, _, high = difference
     return mean < 0 and high < 0
+
+
+def change_helped(
+    from_fixed: tuple[float, float, float], from_equal: tuple[float, float, float]
+) -> bool:
+    """Say if the constant step is clearly better than fixed optimised and than equal weights.
+
+    Fixed weights learned on a short warm-up may be worse than equal ones. Beating only them would
+    not show that changing the weights helps.
+    """
+    return clearly_better(from_fixed) and clearly_better(from_equal)
 
 
 class Row(NamedTuple):
@@ -448,9 +459,19 @@ class RealResult:
         return self.difference(self.step, Key(WITH, FIXED))
 
     @property
+    def gain_from_equal(self) -> tuple[float, float, float]:
+        """Compare the best constant step with equal weights. Minus: the step is better."""
+        return self.difference(self.step, Key(WITH, EQUAL))
+
+    @property
     def change_was_needed(self) -> bool:
-        """Changing weights was needed if the whole interval of the difference is below zero."""
-        return change_helped(self.gain_from_change)
+        """The best constant step is clearly better than both kinds of weights that do not move."""
+        return change_helped(self.gain_from_change, self.gain_from_equal)
+
+    @property
+    def old_answer(self) -> bool:
+        """The answer of the older rule, which compared only with fixed optimised weights."""
+        return clearly_better(self.gain_from_change)
 
     def edges(self, row: Row) -> list[str]:
         """Return the parameters of a tuned setting that lie at the edge of the grid."""
@@ -600,6 +621,11 @@ def save_tables(result: RealResult, output_dir: Path) -> list[Path]:
                 "przybliżony przedział 95%, do",
                 "czy zmienianie wag było potrzebne",
                 "delta",
+                "Brier Score równych wag",
+                "stały krok minus równe wagi",
+                "przedział dla równych wag, od",
+                "przedział dla równych wag, do",
+                "odpowiedź według starej zasady",
             ],
             [
                 [
@@ -609,6 +635,9 @@ def save_tables(result: RealResult, output_dir: Path) -> list[Path]:
                     *result.gain_from_change,
                     "tak" if result.change_was_needed else "nie",
                     f"{result.delta:.7f}",
+                    result.error(Key(WITH, EQUAL)),
+                    *result.gain_from_equal,
+                    "tak" if result.old_answer else "nie",
                 ]
             ],
         ),
@@ -684,12 +713,13 @@ def summary(result: RealResult) -> str:
     lines.append(f"Zysk stałego kroku względem równych wag: {number_text(result.gain, 6)}")
     lines.append(f"delta (tymczasowa, {rule}): {number_text(result.delta, 7)}")
 
-    mean, low, high = (number_text(1000 * value, 2) for value in result.gain_from_change)
     lines += ["", "Czy zmienianie wag było potrzebne? "]
     lines[-1] += "TAK" if result.change_was_needed else "NIE"
-    lines.append(
-        f"  Najlepszy stały krok minus stałe zoptymalizowane wagi, x 1000: {mean} [{low}; {high}]"
-    )
+    old = "TAK" if result.old_answer else "NIE"
+    lines[-1] += f" (starsza zasada, bez porównania z równymi wagami: {old})"
+    for name, gain in ((FIXED, result.gain_from_change), (EQUAL, result.gain_from_equal)):
+        mean, low, high = (number_text(1000 * value, 2) for value in gain)
+        lines.append(f"  Najlepszy stały krok minus {name}, x 1000: {mean} [{low}; {high}]")
 
     lines += ["", "Korekta (jedno ustawienie stałego kroku):"]
     for method, correction, brier, loss, _, movement in correction_rows(result):

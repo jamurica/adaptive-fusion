@@ -88,21 +88,23 @@ def test_the_variants_differ_only_if_the_validation_chooses_other_settings(monke
     assert check.same_choice == again.same_choice == [True, False]
 
 
-def made_up_check(check, step_errors, fixed_errors):
+def made_up_check(check, step_errors, fixed_errors, equal_errors):
     """Return a check in which the squared error of every row is given for every seed."""
-    y, fixed = check.main.base.stream.y, Key(WITH, FIXED)
+    y, fixed, equal = check.main.base.stream.y, Key(WITH, FIXED), Key(WITH, EQUAL)
     results = []
-    for result, step, other in zip(check.results, step_errors, fixed_errors, strict=True):
+    errors = zip(check.results, step_errors, fixed_errors, equal_errors, strict=True)
+    for result, step, other, same in errors:
         runs = dict(result.runs)
         for key in result.keys("stały krok"):
             runs[key] = replace(runs[key], forecast=np.abs(y - np.sqrt(step)))
         runs[fixed] = replace(runs[fixed], forecast=np.abs(y - np.sqrt(other)))
+        runs[equal] = replace(runs[equal], forecast=np.abs(y - np.sqrt(same)))
         results.append(replace(result, runs=runs))
     return SeedCheck(check.version, check.variant, check.seeds, results, check.same_choice)
 
 
 def test_spread_wins_and_answers_match_hand_calculation(check, tmp_path):
-    changed = made_up_check(check, [0.10, 0.12, 0.14], [0.11, 0.11, 0.16])
+    changed = made_up_check(check, [0.10, 0.12, 0.14], [0.11, 0.11, 0.16], [0.13, 0.13, 0.14])
     tables = read_tables(save_tables(changed, tmp_path))
     # The first row of every method holds the setting chosen on Elec2.
     rows = {row["metoda"]: row for row in reversed(tables["methods.csv"])}
@@ -123,11 +125,15 @@ def test_spread_wins_and_answers_match_hand_calculation(check, tmp_path):
     assert row["ziarna z mniejszym błędem niż stały krok"] == "1"
     assert rows["stały krok"]["ziarna z mniejszym błędem niż stały krok"] == ""
 
-    # The constant step is better for the first and the third seed.
-    assert changed.answers == changed.answers_of_new_choices == [True, False, True]
+    # The constant step beats fixed weights for the first and the third seed, but in the third one
+    # it is only as good as equal weights.
+    assert changed.old_answers == [True, False, True]
+    assert changed.answers == changed.answers_of_new_choices == [True, False, False]
     answers = [row["odpowiedź jak dla obecnego ziarna"] for row in tables["seeds.csv"]]
-    assert answers == ["tak", "nie", "tak"]
-    assert "2 z 3 ziaren" in summary(changed)
+    assert answers == ["tak", "nie", "nie"]
+    old = [row["odpowiedź według starej zasady"] for row in tables["seeds.csv"]]
+    assert old == ["tak", "nie", "tak"]
+    assert "odpowiedzi „tak”: 1 z 3, według starszej zasady 2 z 3" in summary(changed)
 
 
 def test_tables_and_summary_agree_with_the_runs(check, tmp_path):
