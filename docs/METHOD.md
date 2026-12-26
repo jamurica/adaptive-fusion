@@ -1375,20 +1375,27 @@ bramki, wybierane jest to o najniższym błędzie.
 
 ### Kiedy zmienianie wag było potrzebne
 
-**Status: zaimplementowane w `real_check.py`, wspólnym dla Elec2 i NBA.** Piszemy, że na danym zbiorze zmienianie wag było potrzebne, tylko gdy
-spełnione są oba warunki:
+**Status: zaimplementowane w `real_check.py`, wspólnym dla Elec2 i NBA.** Piszemy, że na danym zbiorze zmienianie wag było
+potrzebne, tylko gdy najlepszy stały krok jest **wyraźnie lepszy od obu** punktów odniesienia, które wag nie zmieniają:
 
-- najlepszy stały krok ma mniejszy błąd niż [stałe zoptymalizowane wagi](#punkty-odniesienia),
-- cały 95% przedział tej różnicy leży poniżej zera (losowanie bloków [kolejnych paczek](#dane-rzeczywiste)).
+1. od [stałych zoptymalizowanych wag](#punkty-odniesienia),
+2. od równych wag.
+
+„Wyraźnie lepszy” znaczy: średnia różnica Brier Score (stały krok minus punkt odniesienia) i cały jej 95% przedział leżą poniżej
+zera. Przedział powstaje z losowania bloków [kolejnych paczek](#dane-rzeczywiste).
+
+**Po co drugi warunek.** Stałe zoptymalizowane wagi uczą się tylko na rozgrzewce. Gdy jest krótka, mogą być gorsze nawet od równych
+wag. Stały krok wygrywa wtedy z wagami źle dobranymi, a to nie dowodzi, że zmienianie wag pomaga.
+
+**Przykład.** Stały krok ma błąd 0,2253, stałe zoptymalizowane wagi 0,2257, a równe wagi 0,2254. Przedział pierwszej różnicy leży
+poniżej zera, ale przedział drugiej zawiera zero. Odpowiedź brzmi „nie”.
+
+**Starsza zasada** miała tylko pierwszy warunek. Zaostrzono ją **po obejrzeniu wyników NBA na okresie strojenia, ale przed użyciem
+danych testowych**. W dokumentach o danych podajemy odpowiedzi według obu zasad, a obowiązuje nowa. Nowa zasada może tylko zmienić
+„tak” na „nie”, nigdy odwrotnie. Promotorka jeszcze jej nie potwierdziła.
 
 Pojedynczy model i stałe wagi zawsze mają nieruchome wagi, więc sama stabilność niczego nie dowodzi. Liczy się dopiero tam,
 gdzie zmienianie wag było potrzebne albo gdzie bramka ma je powstrzymać bez straty.
-
-**Wynik na okresie strojenia Elec2:** dla cech „levels” tak, dla „relative” nie. Liczby i zastrzeżenia są w
-[dokumencie o Elec2](ELEC2.md#odpowiedzi).
-
-**Wynik na okresie strojenia NBA:** dla głównego ziarna nie, ale odpowiedź zależy od ziarna: „nie” w 4, „tak” w 6 z 10.
-Od równych wag stały krok nie jest wyraźnie lepszy [w żadnym z nich](NBA.md#odpowiedzi).
 
 ### Progi sygnału D
 
@@ -1453,10 +1460,8 @@ w porównaniach podajemy też kilka stałych kroków z tymi samymi stałymi usta
    wersji Elec2. Najspokojniejszy stały krok ma tam ruch wag tylko około 0,3. Trzeba ustalić, jaki wniosek wolno wyciągnąć z danych rzeczywistych, na których nie da się sprawdzić
    warunku 3.
 9. **Cechy Elec2.** [Obu wersji cech](ELEC2.md#cechy-dwie-wersje) nie potwierdziła jeszcze promotorka.
-10. **Zasada „czy zmienianie wag było potrzebne”.** Porównuje stały krok tylko ze stałymi zoptymalizowanymi wagami. Gdy rozgrzewka
-    jest krótka, te wagi bywają gorsze od równych, więc „tak” może oznaczać złe stałe wagi, a nie korzyść ze zmieniania. Tak jest
-    [na NBA](NBA.md#odpowiedzi). Można dodać warunek, że stały krok ma być wyraźnie lepszy także od równych wag. To propozycja, zasada
-    na razie się nie zmienia.
+10. **Zasada „czy zmienianie wag było potrzebne”.** [Zaostrzona wersja](#kiedy-zmienianie-wag-było-potrzebne), z drugim warunkiem
+    o równych wagach, czeka na potwierdzenie promotorki.
 11. **Dane NBA.** Cech, podziału, średniej z 10 ziaren i [reguły dotyczącej absencji](NBA.md#reguła-odpowiedzi) nie potwierdziła
     jeszcze promotorka. Trzeba też z nią omówić, jak pokazać wyniki zgodnie z [warunkami NBA.com](NBA.md#co-to-za-dane).
 
