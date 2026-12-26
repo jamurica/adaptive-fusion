@@ -519,7 +519,7 @@ def verdict_summary(check: SeedCheck) -> str:
         lines.append(f"{title}, x 1000:")
         for c in comparisons(check):
             text = f"{estimate_text(c.all_seeds, 2, 1000)}, wyraźnie mniej w {c.n_better} z {n}"
-            lines.append(f"  {c.name:<42}{text}")
+            lines.append(f"  {c.name:<46}{text}")
     return "\n".join(lines)
 
 
