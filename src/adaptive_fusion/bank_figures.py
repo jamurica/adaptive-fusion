@@ -58,7 +58,7 @@ def save_correction_figure(
             markevery=(2 * column, 8),
             label=label,
         )
-    bottom.set_ylim(-0.06, 1.06)
+    bottom.set_ylim(-0.13, 1.06)  # room for the names of the months below the lines
     bottom.set_ylabel("waga", color=MUTED)
     finish_axis(top, "Udział odpowiedzi „tak” i średnia prognoza równych wag", settings)
     finish_axis(bottom, f"Wagi: {weights_title}, z korektą", settings)

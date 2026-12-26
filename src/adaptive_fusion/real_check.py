@@ -882,8 +882,8 @@ def summary(result: RealResult) -> str:
     lines.append(f"delta (tymczasowa, {rule}): {number_text(result.delta, 7)}")
 
     lines += ["", "Czy zmienianie wag było potrzebne? "]
-    lines[-1] += "TAK" if result.change_was_needed else "NIE"
-    old = "TAK" if result.old_answer else "NIE"
+    lines[-1] += "TAK" if result.change_was_needed else "NIE WYKAZANO"
+    old = "TAK" if result.old_answer else "NIE WYKAZANO"
     lines[-1] += f" (starsza zasada, bez porównania z równymi wagami: {old})"
     for name, gain in ((FIXED, result.gain_from_change), (EQUAL, result.gain_from_equal)):
         mean, low, high = (number_text(1000 * value, 2) for value in gain)

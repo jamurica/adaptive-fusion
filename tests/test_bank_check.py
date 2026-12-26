@@ -95,7 +95,7 @@ def test_first_third_of_the_tuning_batches_is_the_warmup(settings, data):
     assert settings.test_batch == data.batch[-1] + 1
     first = data.batch_starts[settings.tuning_batch]
     assert (data.month[first - 1], data.month[first]) == ("2008-12", "2009-03")
-    assert settings.borders[settings.tuning_batch] == "03.09"
+    assert settings.borders[settings.tuning_batch] == "mar"
     sizes = np.bincount(data.batch)[settings.tuning_batch :]
     assert settings.periods.stream_batch_sizes == tuple(sizes)
 

@@ -99,6 +99,8 @@ OUTPUT_DIR = Path("results/bank")
 SUSPICIOUS_GAIN = 0.25
 N_LARGEST = 3  # largest scored batches whose share of the calls is reported
 
+MONTH_NAMES = "sty lut mar kwi maj cze lip sie wrz paź lis gru".split()
+
 ALWAYS_NO, TRAINING_SHARE = "zawsze „nie”", "udział „tak” w uczeniu"
 
 
@@ -111,6 +113,7 @@ class BankCheckSettings(RealCheckSettings):
     month_starts: dict[str, int]  # first batch that begins in every month
 
     name = "Bank Marketing"
+    batch_label = "numer paczki (liczony od 0); linie pionowe: początki miesięcy 2009 roku"
     error_block = 5
 
     @property
@@ -141,8 +144,8 @@ class BankCheckSettings(RealCheckSettings):
 
     @property
     def borders(self) -> dict[int, str]:
-        """Months such as 04.09, meaning April 2009."""
-        return {batch: f"{m[5:]}.{m[2:4]}" for m, batch in self.month_starts.items()}
+        """Short names of the months. The whole tuning period lies in one year."""
+        return {batch: MONTH_NAMES[int(m[5:]) - 1] for m, batch in self.month_starts.items()}
 
 
 def load_check_settings(path: Path, data: BankData) -> BankCheckSettings:
@@ -509,15 +512,21 @@ def bank_summary(check: SeedCheck) -> str:
     n = len(check.seeds)
     names = {"wszystkie": f"ziarna {check.seeds[0]}-{check.seeds[-1]}"}
     names["tylko główne"] = f"tylko ziarno {check.seeds[0]}"
+    if n == 1:
+        del names["wszystkie"]  # it would repeat the main seed
     lines = [f"Korekta a wagi, {check.main.heading}. Brier Score z przedziałem 95%:"]
     for name, seeds, *values in correction_table(check):
         without, with_ = (estimate_text(Estimate(*values[i : i + 3]), 4) for i in (0, 3))
-        lines.append(f"  {name:<26}{names[seeds]:<17} bez korekty {without}, z korektą {with_}")
+        if seeds in names:
+            text = f"bez korekty {without}, z korektą {with_}"
+            lines.append(f"  {name:<27}{names[seeds]:<17} {text}")
     lines.append("Zysk x 1000 (plus znaczy mniejszy błąd), średnia ważona rozmowami i po paczkach:")
     rows = gain_rows(check)
     for weighted, plain in zip(rows[::2], rows[1::2], strict=True):
         texts = [estimate_text(Estimate(*row[3:6]), 2, 1000) for row in (weighted, plain)]
-        lines.append(f"  {weighted[0]} ({names[weighted[1]]}): {texts[0]}, po paczkach {texts[1]}")
+        if weighted[1] in names:
+            seeds = names[weighted[1]]
+            lines.append(f"  {weighted[0]} ({seeds}): {texts[0]}, po paczkach {texts[1]}")
     large = large_batches(check)
     share = number_text(100 * large.share, 1)
     lines.append(

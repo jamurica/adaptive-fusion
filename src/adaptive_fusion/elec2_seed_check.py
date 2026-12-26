@@ -403,7 +403,8 @@ def save_verdict(check: SeedCheck, output_dir: Path, blocks: Sequence[int]) -> l
 def verdict_summary(check: SeedCheck) -> str:
     """Return the common answer in Polish."""
     verdict, n = check.verdict(), len(check.seeds)
-    lines = [f"Jeden werdykt z {n} ziaren. Czy zmienianie wag było potrzebne? {verdict.text}"]
+    seeds = "Werdykt dla jednego ziarna" if n == 1 else f"Jeden werdykt z {n} ziaren"
+    lines = [f"{seeds}. Czy zmienianie wag było potrzebne? {verdict.text}"]
     for name, value in ((FIXED, verdict.from_fixed), (EQUAL, verdict.from_equal)):
         lines.append(f"  Stały krok minus {name}, x 1000: {estimate_text(value, 2, 1000)}")
     lines.append(f"  delta x 1000: {_number(1000 * verdict.delta, 2)}")
