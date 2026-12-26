@@ -1375,7 +1375,8 @@ bramki, wybierane jest to o najniższym błędzie.
 
 ### Kiedy zmienianie wag było potrzebne
 
-**Status: zaimplementowane w `real_check.py`, wspólnym dla Elec2 i NBA.** Piszemy, że na danym zbiorze zmienianie wag było
+**Status: oba warunki są zaimplementowane w `real_check.py`, wspólnym dla wszystkich zbiorów rzeczywistych. Wspólny werdykt z 10
+ziaren jest ustalony, ale jeszcze niezaimplementowany.** Piszemy, że na danym zbiorze zmienianie wag było
 potrzebne, tylko gdy najlepszy stały krok jest **wyraźnie lepszy od obu** punktów odniesienia, które wag nie zmieniają:
 
 1. od [stałych zoptymalizowanych wag](#punkty-odniesienia),
@@ -1383,6 +1384,26 @@ potrzebne, tylko gdy najlepszy stały krok jest **wyraźnie lepszy od obu** punk
 
 „Wyraźnie lepszy” znaczy: średnia różnica Brier Score (stały krok minus punkt odniesienia) i cały jej 95% przedział leżą poniżej
 zera. Przedział powstaje z losowania bloków [kolejnych paczek](#dane-rzeczywiste).
+
+**Jeden werdykt dla zbioru i wersji cech.** O odpowiedzi nie decyduje jedno ziarno modeli bazowych, tylko wspólny przedział 95%
+z 10 ziaren. W każdym losowaniu:
+
+1. bierzemy te same bloki paczek dla wszystkich ziaren,
+2. dla każdego ziarna dzielimy sumę różnic strat przez wylosowaną liczbę obserwacji,
+3. losujemy 10 ziaren ze zwracaniem i uśredniamy ich różnice.
+
+Przedział obejmuje więc i przypadkowość paczek, i przypadkowość modeli. Najlepszy stały krok wybieramy od nowa dla każdego ziarna,
+a obok podajemy wynik dla jednego ustawienia, wybranego na ziarnie 42.
+
+- **„Tak”**: w obu porównaniach cały wspólny przedział leży poniżej zera.
+- W każdym innym przypadku piszemy: **„nie wykazano, że zmienianie wag było potrzebne”**. To nie dowodzi, że było zbędne.
+- **Zysk pomijalny**: odpowiedź brzmi „tak”, ale mniejsza z dwóch średnich przewag jest poniżej [$\delta$](#warunki-hipotezy-i-margines-delta)
+  z ziarna 42.
+- **„Tak” nie mówi, skąd jest zysk.** Może pochodzić z samego lepszego startu, czyli z wag wybranych w rozgrzewce, a nie z dalszych
+  zmian.
+
+**Kiedy powstał wspólny werdykt.** Po obejrzeniu wyników strojenia Elec2 i NBA, ale przed wynikami Bank Marketing i przed użyciem
+jakichkolwiek danych testowych. Promotorka jeszcze go nie potwierdziła.
 
 **Po co drugi warunek.** Stałe zoptymalizowane wagi uczą się tylko na rozgrzewce. Gdy jest krótka, mogą być gorsze nawet od równych
 wag. Stały krok wygrywa wtedy z wagami źle dobranymi, a to nie dowodzi, że zmienianie wag pomaga.
