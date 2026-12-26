@@ -13,6 +13,7 @@ FUSION_SECTION = "fusion"
 COMPARISON_SECTION = "comparison"
 ELEC2_SECTION = "elec2"
 NBA_SECTION = "nba"
+BANK_SECTION = "bank"
 SECTIONS = (
     SYNTHETIC_SECTION,
     SPLIT_SECTION,
@@ -22,6 +23,7 @@ SECTIONS = (
     COMPARISON_SECTION,
     ELEC2_SECTION,
     NBA_SECTION,
+    BANK_SECTION,
 )
 
 SHARE_TOLERANCE = 1e-9
@@ -290,6 +292,17 @@ class MethodGrids:
         _check_grids(self, METHOD_PARAMETERS, COMPARISON_SECTION)
 
 
+def _check_versions(features) -> None:
+    """Raise ValueError unless every version of the features is a list of different names."""
+    if not isinstance(features, dict) or not features:
+        raise ValueError(f"features must be a section with lists, got {features!r}")
+    for version, names in features.items():
+        if not isinstance(names, list) or not names:
+            raise ValueError(f"features.{version} must be a non-empty list, got {names!r}")
+        if len(set(names)) < len(names):
+            raise ValueError(f"features.{version} must not repeat, got {names}")
+
+
 @dataclass(frozen=True)
 class Elec2Settings:
     """Periods and features of the Elec2 data. Batches are numbered from 0 in the whole file."""
@@ -312,13 +325,7 @@ class Elec2Settings:
         _check_count("bootstrap_samples", self.bootstrap_samples)
         _check_integer("model_seeds", self.model_seeds, 2)
         _check_not_negative("price_constant", self.price_constant)
-        if not isinstance(self.features, dict) or not self.features:
-            raise ValueError(f"features must be a section with lists, got {self.features!r}")
-        for version, names in self.features.items():
-            if not isinstance(names, list) or not names:
-                raise ValueError(f"features.{version} must be a non-empty list, got {names!r}")
-            if len(set(names)) < len(names):
-                raise ValueError(f"features.{version} must not repeat, got {names}")
+        _check_versions(self.features)
 
 
 def _check_season(name: str, value) -> None:
@@ -327,6 +334,13 @@ def _check_season(name: str, value) -> None:
     correct = correct and (value[:4] + value[5:]).isdigit()
     if not correct or (int(value[:4]) + 1) % 100 != int(value[5:]):
         raise ValueError(f'{name} must be a season such as "2014-15", got {value!r}')
+
+
+def _check_other_blocks(values) -> None:
+    if not isinstance(values, list):
+        raise ValueError(f"bootstrap_other_blocks must be a list, got {values!r}")
+    for value in values:
+        _check_count("bootstrap_other_blocks", value)
 
 
 @dataclass(frozen=True)
@@ -377,12 +391,7 @@ class NbaSettings:
                 f"absence_min_games must be at most absence_games = {self.absence_games}, "
                 f"got {self.absence_min_games}"
             )
-        if not isinstance(self.bootstrap_other_blocks, list):
-            raise ValueError(
-                f"bootstrap_other_blocks must be a list, got {self.bootstrap_other_blocks!r}"
-            )
-        for value in self.bootstrap_other_blocks:
-            _check_count("bootstrap_other_blocks", value)
+        _check_other_blocks(self.bootstrap_other_blocks)
         if not isinstance(self.features, list) or not self.features:
             raise ValueError(f"features must be a non-empty list, got {self.features!r}")
         if len(set(self.features)) < len(self.features):
@@ -396,6 +405,43 @@ class NbaSettings:
     @property
     def seasons(self) -> list[str]:
         return [*self.open_seasons, *self.test_seasons]
+
+
+def _check_month(name: str, value) -> None:
+    """Raise ValueError unless value looks like "2009-03"."""
+    correct = isinstance(value, str) and len(value) == 7 and value[4] == "-"
+    correct = correct and (value[:4] + value[5:]).isdigit()
+    if not correct or not 1 <= int(value[5:]) <= 12:
+        raise ValueError(f'{name} must be a month such as "2009-03", got {value!r}')
+
+
+@dataclass(frozen=True)
+class BankSettings:
+    """Periods and features of the Bank Marketing data. Months are written like "2009-03"."""
+
+    validation_month: str  # first month used to choose the settings of the base models
+    tuning_month: str  # first month after the training period
+    test_month: str  # first month of the test period
+    # Versions of the features, the main one first: names from bank_features.py.
+    features: dict[str, list[str]]
+    bootstrap_block: int  # batches drawn together
+    bootstrap_other_blocks: list[int]  # other lengths, to see if the answers depend on it
+    bootstrap_samples: int
+    model_seeds: int  # seeds of the base models
+
+    def __post_init__(self):
+        months = [self.validation_month, self.tuning_month, self.test_month]
+        for name, value in zip(
+            ("validation_month", "tuning_month", "test_month"), months, strict=True
+        ):
+            _check_month(name, value)
+        # Texts in this form have the same order as the months.
+        if not months[0] < months[1] < months[2]:
+            raise ValueError(f"the periods must follow each other, got {', '.join(months)}")
+        for name in ("bootstrap_block", "bootstrap_samples", "model_seeds"):
+            _check_count(name, getattr(self, name))
+        _check_other_blocks(self.bootstrap_other_blocks)
+        _check_versions(self.features)
 
 
 def _read_toml(path: str | Path) -> dict:
@@ -476,3 +522,8 @@ def load_elec2_settings(path: str | Path) -> Elec2Settings:
 def load_nba_settings(path: str | Path) -> NbaSettings:
     """Read the [nba] section."""
     return _load_section(path, NBA_SECTION, NbaSettings)
+
+
+def load_bank_settings(path: str | Path) -> BankSettings:
+    """Read the [bank] section."""
+    return _load_section(path, BANK_SECTION, BankSettings)

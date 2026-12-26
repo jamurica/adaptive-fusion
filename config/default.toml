@@ -230,3 +230,60 @@ model_seeds = 10
 absence_games = 10
 absence_min_games = 5
 absence_shuffles = 1000
+
+# The Bank Marketing data, an optional set. One row is one call. A batch is whole days with at least
+# batch_size calls (from the top of this file), and it never crosses the border of a period. The grids
+# and the correction window are the same as above. The first third of the tuning batches is a warm-up.
+[bank]
+
+# First month of every period. The training period begins with the file, in 2008-05. The settings of the
+# base models are chosen from validation_month on. The test period is used once, in the final
+# experiments.
+validation_month = "2008-10"
+tuning_month = "2009-03"
+test_month = "2009-10"
+
+# The same as for the NBA data.
+bootstrap_block = 5
+bootstrap_other_blocks = [3, 10]
+bootstrap_samples = 10000
+model_seeds = 10
+
+# Two versions of the features of the base models, the main one first. Every name must be in NUMBERS or
+# TEXTS in bank_features.py. duration and month must never appear here.
+[bank.features]
+client = [
+    "age",
+    "job",
+    "marital",
+    "education",
+    "default",
+    "housing",
+    "loan",
+    "contact",
+    "day_of_week",
+    "campaign",
+    "previous",
+    "poutcome",
+    "pdays_known",
+]
+economy = [
+    "age",
+    "job",
+    "marital",
+    "education",
+    "default",
+    "housing",
+    "loan",
+    "contact",
+    "day_of_week",
+    "campaign",
+    "previous",
+    "poutcome",
+    "pdays_known",
+    "emp.var.rate",
+    "cons.price.idx",
+    "cons.conf.idx",
+    "euribor3m",
+    "nr.employed",
+]

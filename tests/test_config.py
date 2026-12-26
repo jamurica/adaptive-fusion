@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from adaptive_fusion.config import (
+    BankSettings,
     Config,
     Elec2Settings,
     FusionSettings,
@@ -14,6 +15,7 @@ from adaptive_fusion.config import (
     SeedSets,
     SplitSettings,
     SyntheticSettings,
+    load_bank_settings,
     load_config,
     load_elec2_settings,
     load_fusion_settings,
@@ -400,3 +402,28 @@ def test_wrong_nba_settings_are_rejected(values, message):
     correct = vars(load_nba_settings(DEFAULT_CONFIG))
     with pytest.raises(ValueError, match=message):
         NbaSettings(**{**correct, **values})
+
+
+def test_default_bank_settings_are_loaded():
+    settings = load_bank_settings(DEFAULT_CONFIG)
+    months = settings.validation_month, settings.tuning_month, settings.test_month
+    assert months == ("2008-10", "2009-03", "2009-10")
+    assert (settings.bootstrap_block, settings.bootstrap_other_blocks) == (5, [3, 10])
+    assert settings.model_seeds == 10
+
+
+@pytest.mark.parametrize(
+    ("values", "message"),
+    [
+        ({"tuning_month": "2009-13"}, "tuning_month must be a month"),
+        ({"test_month": "2009"}, "test_month must be a month"),
+        ({"test_month": "2009-02"}, "the periods must follow each other"),
+        ({"bootstrap_other_blocks": 3}, "bootstrap_other_blocks must be a list"),
+        ({"features": {"client": ["age", "age"]}}, "features.client must not repeat"),
+        ({"model_seeds": 0}, "model_seeds must be at least 1"),
+    ],
+)
+def test_wrong_bank_settings_are_rejected(values, message):
+    correct = vars(load_bank_settings(DEFAULT_CONFIG))
+    with pytest.raises(ValueError, match=message):
+        BankSettings(**{**correct, **values})
