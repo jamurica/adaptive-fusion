@@ -245,17 +245,26 @@ jest prawie zerowy (0,000012).
 - **Od zasady „lepszy bilans”: nie widać tego.** Trafność jest większa tylko o 0,1-0,4 punktu procentowego, a przedziały zawierają
   zero. Modele dają jednak prawdopodobieństwo, a ta zasada tylko nazwę zwycięzcy.
 
-**2. Czy zmienianie wag było potrzebne?** Według [zasady](METHOD.md#kiedy-zmienianie-wag-było-potrzebne) dla głównego ziarna
-**nie**: różnica między stałym krokiem a stałymi zoptymalizowanymi wagami to -0,15 [-0,55; 0,24] tysięcznych. Dla bloków po 3
-i po 10 paczek odpowiedź jest taka sama.
+**2. Czy zmienianie wag było potrzebne? Nie.** [Zasada](METHOD.md#kiedy-zmienianie-wag-było-potrzebne) wymaga, żeby stały krok był
+wyraźnie lepszy i od stałych zoptymalizowanych wag, i od równych wag. Dla głównego ziarna nie jest spełniony żaden warunek.
+Różnice to błąd najlepszego stałego kroku minus błąd drugiej metody, x 1000:
 
-**Ta odpowiedź zależy jednak od ziarna.** Gdy najlepszy stały krok wybieramy od nowa dla każdego ziarna, zasada mówi „nie” w 4,
-a „tak” w 6 z 10 ziaren. Przy stałym ustawieniu (krok 1%, okno 32) wychodzi 5 na 5.
+| Porównanie | Bloki po 5 | Bloki po 3 | Bloki po 10 |
+|---|---|---|---|
+| ze stałymi zoptymalizowanymi wagami | -0,15 [-0,55; 0,24] | -0,15 [-0,55; 0,23] | -0,15 [-0,40; 0,21] |
+| z równymi wagami | -0,01 [-0,13; 0,14] | -0,01 [-0,13; 0,13] | -0,01 [-0,11; 0,11] |
 
-**Nawet „tak” nie znaczy tu, że zmienianie wag pomaga.** Stałe zoptymalizowane wagi uczą się tylko na 20 paczkach i w każdym
-z 10 ziaren mają większy błąd niż zwykłe równe wagi (o 0,10-0,66 tysięcznych). Stały krok wygrywa więc z wagami źle dobranymi. **Od
-równych wag nie jest wyraźnie lepszy w żadnym z 10 ziaren**: różnice to od -0,33 do 0,11 tysięcznych, a każdy przedział zawiera zero.
-To porównanie dodano po zobaczeniu wyników dla 10 ziaren. Nie zmienia ono zasady, ale pokazuje jej [słaby punkt](METHOD.md#sprawy-otwarte).
+**Nowa zasada daje „nie” w 10 z 10 ziaren.** Zaostrzono ją po obejrzeniu tych wyników, ale przed użyciem sezonów testowych.
+Starsza, bez porównania z równymi wagami, zależała od ziarna:
+
+| Liczba ziaren z odpowiedzią „tak” | Nowa zasada | Starsza zasada |
+|---|---|---|
+| najlepszy stały krok wybrany od nowa dla każdego ziarna | 0 z 10 | 6 z 10 |
+| stały krok 1%, okno 32 | 0 z 10 | 5 z 10 |
+
+**Skąd ta różnica.** Stałe zoptymalizowane wagi uczą się tylko na 20 paczkach i w każdym z 10 ziaren mają większy błąd niż równe wagi
+(o 0,10-0,66 tysięcznych). Stały krok wygrywał więc z wagami źle dobranymi. Od równych wag nie jest wyraźnie lepszy w żadnym ziarnie:
+różnice dla kroku wybranego od nowa to od -0,33 do 0,11 tysięcznych, a każdy przedział zawiera zero.
 
 **3. Czy ustawienia z danych syntetycznych są tu dobre? Tak.** Tracą do najlepszych ustawień tej samej metody mniej niż
 1 $\delta$, najwięcej DMA (0,6 $\delta$). W ziarnach 42-51 mieszczą się w tej granicy zawsze, poza DMA: najdokładniejsze ustawienie

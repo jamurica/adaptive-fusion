@@ -328,13 +328,17 @@ Błąd zmienił się najwyżej o około 1%, ale stały krok jest teraz dużo spo
   86,13%).
 - **„levels”: nie.** Nie pomaga nawet łączenie i korekta: najlepsza metoda, stacking, ma Brier Score 0,1251 i trafność 82,2%.
 
-**2. Czy zmienianie wag było potrzebne?** Według [zasady](METHOD.md#kiedy-zmienianie-wag-było-potrzebne) porównujemy najlepszy
-stały krok ze stałymi zoptymalizowanymi wagami:
+**2. Czy zmienianie wag było potrzebne?** Według [zasady](METHOD.md#kiedy-zmienianie-wag-było-potrzebne) najlepszy stały krok musi
+być wyraźnie lepszy i od stałych zoptymalizowanych wag, i od równych wag. Różnice to błąd stałego kroku minus błąd drugiej
+metody, x 1000:
 
-| Wersja | Stały krok | Stałe zoptymalizowane wagi | Różnica x 1000 | Odpowiedź |
-|---|---|---|---|---|
-| „relative” | 0,0975 | 0,0974 | 0,07 [-0,16; 0,33] | **nie** |
-| „levels” | 0,1306 | 0,1335 | -2,98 [-4,02; -2,06] | **tak** |
+| Wersja | Stały krok | Stałe zoptymalizowane wagi | Różnica | Równe wagi | Różnica | Nowa zasada | Starsza zasada |
+|---|---|---|---|---|---|---|---|
+| „relative” | 0,0975 | 0,0974 | 0,07 [-0,16; 0,33] | 0,0989 | -1,42 [-1,89; -1,04] | **nie** | nie |
+| „levels” | 0,1306 | 0,1335 | -2,98 [-4,02; -2,06] | 0,1486 | -18,04 [-29,25; -11,42] | **tak** | tak |
+
+Starsza zasada nie wymagała porównania z równymi wagami. Zaostrzono ją po obejrzeniu wyników NBA, ale przed użyciem danych testowych.
+Na Elec2 obie dają te same odpowiedzi.
 
 - **„relative”.** Najlepszy stały krok prawie nie porusza wagami (ruch 0,31), a QP-Bayes i BOA wybrały brak zmian najlepszych
   wag ($r = 0$) i brak zapominania ($\xi = 0$). Dla prawie wszystkich metod fuzji przedział różnicy względem stałego kroku
@@ -419,14 +423,18 @@ błąd niż stały krok.
 | XGB | 0,1850 | 0,00 (0,0 $\delta$) | 54,53 ± 0,84 (1,9 $\delta$) | 0 z 10 | 0,1850 | 0,00 (0,0 $\delta$) | 54,59 ± 1,53 (3,4 $\delta$) | 0 z 10 |
 | MLP | 0,1307 | 2,45 (5,5 $\delta$) | 0,24 ± 1,64 (3,7 $\delta$) | 4 z 10 | 0,1370 | 5,94 (13,3 $\delta$) | 6,64 ± 6,28 (14,1 $\delta$) | 1 z 10 |
 
-**Czy zmienianie wag było potrzebne?** Liczba ziaren z taką samą odpowiedzią jak dziś:
+**Czy zmienianie wag było potrzebne?** Liczba ziaren z taką samą odpowiedzią jak dziś. [Nowa i starsza
+zasada](METHOD.md#kiedy-zmienianie-wag-było-potrzebne) dają w każdym ziarnie to samo:
 
-| Wersja | Odpowiedź dziś | A | B | B, gdy stały krok też wybieramy od nowa |
-|---|---|---|---|---|
-| „relative” | nie | 10 z 10 | 10 z 10 | 10 z 10 |
-| „levels” | tak | 10 z 10 | **9 z 10** | 10 z 10 |
+| Wersja | Zasada | Odpowiedź dziś | A | B | B, gdy stały krok też wybieramy od nowa |
+|---|---|---|---|---|---|
+| „relative” | nowa | nie | 10 z 10 | 10 z 10 | 10 z 10 |
+| „relative” | starsza | nie | 10 z 10 | 10 z 10 | 10 z 10 |
+| „levels” | nowa | tak | 10 z 10 | **9 z 10** | 10 z 10 |
+| „levels” | starsza | tak | 10 z 10 | **9 z 10** | 10 z 10 |
 
-Wyjątek to ziarno 44 na „levels”: przewaga stałego kroku wynosi tam 0,80 tysięcznych, a jej przedział zawiera zero.
+Wyjątek to ziarno 44 na „levels”: przewaga stałego kroku nad stałymi zoptymalizowanymi wagami wynosi tam 0,80 tysięcznych, a jej
+przedział zawiera zero.
 
 **Co z tego wynika:**
 

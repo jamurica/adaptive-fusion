@@ -29,7 +29,7 @@ porównawczych i dwa zbiory rzeczywiste, Elec2 i NBA. Autorskiego algorytmu z br
 | Zbiór Elec2: pobieranie, kontrola danych, dwie wersje cech bez wycieku, podział | zaimplementowane i przetestowane, [opis](docs/ELEC2.md) |
 | Metody na Elec2 | [tylko na okresie strojenia](docs/ELEC2.md#wyniki-na-okresie-strojenia): z cechami „relative” modele bazowe mają mniejszy błąd niż prognoza z poprzedniej etykiety, a zmienianie wag nie było potrzebne; z cechami „levels” modele z nią przegrywają, a zmienianie wag było potrzebne; te odpowiedzi prawie nie zależą od [ziarna modeli bazowych](docs/ELEC2.md#odporność-na-ziarno-modeli-bazowych), ale wielkości różnic tak; okres testowy nieużyty |
 | Zbiór NBA: pobieranie, kontrola danych, cechy bez wycieku, paczki z całych dni, podział | zaimplementowane i przetestowane, [opis](docs/NBA.md) |
-| Metody na NBA | [tylko na okresie strojenia](docs/NBA.md#wyniki-na-okresie-strojenia): modele bazowe mają mniejszy błąd niż stałe prognozy, ale nie trafiają wyraźnie częściej niż zasada „wygra zespół z lepszym bilansem”; zmienianie wag nie daje wyraźnego zysku względem równych wag; nie da się rozstrzygnąć, czy [absencje graczy](docs/NBA.md#absencje-dryf-czy-szum) to dryf, czy szum; sezony testowe nieużyte |
+| Metody na NBA | [tylko na okresie strojenia](docs/NBA.md#wyniki-na-okresie-strojenia): modele bazowe mają mniejszy błąd niż stałe prognozy, ale nie trafiają wyraźnie częściej niż zasada „wygra zespół z lepszym bilansem”; zmienianie wag nie było potrzebne, w 10 z 10 [ziaren modeli bazowych](docs/NBA.md#odpowiedzi); nie da się rozstrzygnąć, czy [absencje graczy](docs/NBA.md#absencje-dryf-czy-szum) to dryf, czy szum; sezony testowe nieużyte |
 | Pozostałe dane rzeczywiste | brak |
 | Wyniki końcowych eksperymentów | brak |
 
@@ -191,7 +191,7 @@ wagi, parametry korekty) i osiem tabel CSV:
 | `all_settings.csv` | wyniki wszystkich ustawień każdej metody |
 | `base_models.csv` | modele bazowe bez korekty na tle punktów odniesienia |
 | `base_model_settings.csv` | wyniki wszystkich ustawień modeli bazowych na walidacji |
-| `change_needed.csv` | czy zmienianie wag było potrzebne, i margines $\delta$ |
+| `change_needed.csv` | czy zmienianie wag było potrzebne, według nowej i starszej [zasady](docs/METHOD.md#kiedy-zmienianie-wag-było-potrzebne), i margines $\delta$ |
 | `correction.csv` | równe wagi i stały krok z korektą i bez niej |
 | `correction_parameters.csv` | parametry korekty użyte w każdej paczce |
 | `autocorrelations.csv` | autokorelacja prognoz modeli |
@@ -209,7 +209,7 @@ w głównym sprawdzeniu) i `chosen_again` (ustawienia modeli wybrane od nowa dla
 | Plik | Zawartość |
 |---|---|
 | `methods.csv` | średni błąd, rozrzut między ziarnami i liczba ziaren lepszych od stałego kroku |
-| `seeds.csv` | dla każdego ziarna: czy zmienianie wag było potrzebne |
+| `seeds.csv` | dla każdego ziarna: czy zmienianie wag było potrzebne, według obu zasad |
 | `base_models.csv` | średni błąd i rozrzut modeli bazowych bez korekty |
 | `errors.csv` | błąd każdego ustawienia dla każdego ziarna |
 

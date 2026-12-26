@@ -1397,6 +1397,17 @@ danych testowych**. W dokumentach o danych podajemy odpowiedzi według obu zasad
 Pojedynczy model i stałe wagi zawsze mają nieruchome wagi, więc sama stabilność niczego nie dowodzi. Liczy się dopiero tam,
 gdzie zmienianie wag było potrzebne albo gdzie bramka ma je powstrzymać bez straty.
 
+**Wyniki na okresach strojenia.** Liczby w nawiasach mówią, w ilu z 10 ziaren modeli bazowych odpowiedź brzmi „tak”, gdy najlepszy
+stały krok wybieramy od nowa dla każdego ziarna:
+
+| Dane | Nowa zasada | Starsza zasada |
+|---|---|---|
+| Elec2, cechy „relative” | nie (0 z 10) | nie (0 z 10) |
+| Elec2, cechy „levels” | tak (10 z 10) | tak (10 z 10) |
+| NBA | nie (0 z 10) | nie (6 z 10) |
+
+Szczegóły i zastrzeżenia są w dokumentach [Elec2](ELEC2.md#odpowiedzi) i [NBA](NBA.md#odpowiedzi).
+
 ### Progi sygnału D
 
 - **Dane syntetyczne:** jedno wspólne $\kappa_0$, czyli 95. percentyl statystyki KS z paczek 93-119 wszystkich
