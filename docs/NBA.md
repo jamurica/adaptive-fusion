@@ -148,7 +148,9 @@ suma po paczkach.
 - **zawsze gospodarz**: tylko trafność,
 - **lepszy bilans w tym sezonie**: wygra zespół z większym `season_win_share`, a przy remisie gospodarz; tylko trafność,
 - **udział wygranych gospodarzy w uczeniu**: stałe prawdopodobieństwo 0,5837,
-- **dotychczasowy udział klasy 1**: ten sam punkt co na Elec2, uaktualniany po każdej paczce.
+- **dotychczasowy udział klasy 1**: ten sam punkt co na Elec2, uaktualniany po każdej paczce,
+- **udział wygranych gospodarzy w ostatnich 12 paczkach**: [prognoza bez modelu](METHOD.md#dodatki-do-opisu-wyników-na-danych-rzeczywistych). Dodana po obejrzeniu
+  wyników strojenia, a przed użyciem danych testowych.
 
 ## Wyniki na okresie strojenia
 
@@ -179,6 +181,7 @@ i zamrożono.
 | lepszy bilans w tym sezonie | - | - | 62,1% | - |
 | udział wygranych gospodarzy w uczeniu | 0,2494 | 0,6921 | 54,5% | - |
 | dotychczasowy udział klasy 1 | 0,2488 | 0,6908 | 54,5% | - |
+| udział klasy 1 w ostatnich 12 paczkach | 0,2483 | - | - | - |
 
 Pojedynczy model wybrany z góry to MLP. Z korektą jest on też najlepszy po fakcie. Bez korekty najlepszy jest RF. Żaden model
 nie ma błędu poniżej 0,20, który kazałby szukać wycieku.
@@ -241,6 +244,18 @@ jest prawie zerowy (0,000012).
 
 - **Od stałych prognoz: tak.** Brier Score jest mniejszy o 0,020-0,022, a wszystkie przedziały leżą poniżej zera. Tak jest w 10 z 10
   ziaren.
+- **Od udziału klasy 1 w ostatnich 12 paczkach: tak**, wszystkie modele z korektą, równe wagi z korektą i najlepszy stały krok z korektą, w 10
+  z 10 ziaren. Tabela pokazuje błąd metody minus błąd tej prognozy (0,2483), x 1000, ze wspólnym przedziałem z 10 ziaren:
+
+| Metoda z korektą | Różnica x 1000 | Wyraźnie lepsza w |
+|---|---|---|
+| LR | -21,28 [-25,88; -17,14] | 10 z 10 |
+| RF | -22,28 [-27,91; -16,61] | 10 z 10 |
+| XGB | -21,36 [-26,68; -16,38] | 10 z 10 |
+| MLP | -22,97 [-28,17; -17,42] | 10 z 10 |
+| równe wagi | -22,91 [-28,21; -17,73] | 10 z 10 |
+| najlepszy stały krok | -23,10 [-28,58; -17,64] | 10 z 10 |
+
 - **Od zasady „zawsze gospodarz”: tak**, trafność jest większa o około 8 punktów procentowych.
 - **Od zasady „lepszy bilans”: nie widać tego.** Trafność jest większa tylko o 0,1-0,4 punktu procentowego, a przedziały zawierają
   zero. Modele dają jednak prawdopodobieństwo, a ta zasada tylko nazwę zwycięzcy.

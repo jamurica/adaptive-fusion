@@ -31,7 +31,7 @@ porównawczych i trzy zbiory rzeczywiste: Elec2, NBA i Bank Marketing. Autorskie
 | Zbiór NBA: pobieranie, kontrola danych, cechy bez wycieku, paczki z całych dni, podział | zaimplementowane i przetestowane, [opis](docs/NBA.md) |
 | Metody na NBA | [tylko na okresie strojenia](docs/NBA.md#wyniki-na-okresie-strojenia): modele bazowe mają mniejszy błąd niż stałe prognozy, ale nie trafiają wyraźnie częściej niż zasada „wygra zespół z lepszym bilansem”; nie wykazano, że [zmienianie wag](docs/NBA.md#odpowiedzi) było potrzebne; nie da się rozstrzygnąć, czy [absencje graczy](docs/NBA.md#absencje-dryf-czy-szum) to dryf, czy szum; sezony testowe nieużyte |
 | Zbiór Bank Marketing: kontrola danych, odtworzenie dat, dwie wersje cech, paczki z całych dni, podział | zaimplementowane i przetestowane, [opis](docs/BANK.md) |
-| Metody na Bank Marketing | [tylko na okresie strojenia](docs/BANK.md#wyniki-na-okresie-strojenia): bez korekty modele bazowe na ogół nie wygrywają ze stałymi prognozami, a z korektą wygrywają; 94-95% zysku daje korekta, a nie zmienianie wag; z główną wersją cech, „client”, nie wykazano, że zmienianie wag było potrzebne, a z wersją „economy” było, ale zysk jest mały; okres testowy nieużyty |
+| Metody na Bank Marketing | [tylko na okresie strojenia](docs/BANK.md#wyniki-na-okresie-strojenia): bez korekty modele bazowe na ogół nie wygrywają ze stałymi prognozami; z korektą równe wagi i stały krok są trochę lepsze także od samego śledzenia udziału „tak”; korekta daje 94-95% zysku, gdy dodajemy ją przed wagami, a 94% („client”) i 66% („economy”), gdy po nich; z główną wersją cech, „client”, nie wykazano, że zmienianie wag było potrzebne, a z wersją „economy” było, ale zysk jest mały; okres testowy nieużyty |
 | Jeden werdykt z 10 ziaren: czy zmienianie wag było potrzebne | [zaimplementowany i policzony](docs/METHOD.md#kiedy-zmienianie-wag-było-potrzebne) dla trzech zbiorów rzeczywistych |
 | Pozostałe dane rzeczywiste (BAF) | brak |
 | Wyniki końcowych eksperymentów | brak |
@@ -216,8 +216,15 @@ w głównym sprawdzeniu) i `chosen_again` (ustawienia modeli wybrane od nowa dla
 | `base_models.csv` | średni błąd i rozrzut modeli bazowych bez korekty |
 | `errors.csv` | błąd każdego ustawienia dla każdego ziarna |
 
-Obok nich, w folderze każdej wersji cech, są `verdict.csv` (jeden werdykt z 10 ziaren) i `batch_errors.csv` (błędy w paczkach, z których
-powstał).
+Obok nich, w folderze każdej wersji cech, są też tabele dla 10 ziaren razem:
+
+| Plik | Zawartość |
+|---|---|
+| `verdict.csv` | jeden werdykt z 10 ziaren |
+| `batch_errors.csv` | błędy w paczkach, z których powstał |
+| `recent_share.csv` | metody z korektą na tle prognozy bez modelu: udziału klasy 1 w ostatnich 12 paczkach |
+| `frozen_step.csv` | stały krok na tle takiego samego kroku z wagami zatrzymanymi po rozgrzewce |
+| `extra_errors.csv` | błąd obu tych dodatkowych prognoz i najlepszego stałego kroku |
 
 Dane, cechy, podział i wyniki omawia [osobny dokument](docs/ELEC2.md).
 
@@ -246,7 +253,7 @@ autokorelacją) oraz:
 | `block_lengths.csv`, `change_needed_blocks.csv` | przedziały dla innych długości bloków |
 | `synthetic_settings.csv`, `synthetic_excess.csv` | ustawienia z danych syntetycznych i ich strata |
 | `absences_*.csv` | analizy absencji |
-| `seeds/` | tabele dla 10 ziaren, takie jak w `results/elec2_seeds/`, razem z `verdict.csv` |
+| `seeds/` | tabele dla 10 ziaren, takie jak w `results/elec2_seeds/`, razem z `verdict.csv`, `recent_share.csv` i `frozen_step.csv` |
 | `forecasts/` | prognozy modeli bazowych dla każdego ziarna |
 
 Dane, cechy, podział i wyniki omawia [osobny dokument](docs/NBA.md).
@@ -271,7 +278,8 @@ i te same tabele co dla NBA, bez absencji. Dodatkowe tabele:
 | Plik | Zawartość |
 |---|---|
 | `correction_and_weights.csv` | błąd równych wag, stałych wag i stałego kroku, z korektą i bez niej |
-| `correction_and_weights_gains.csv` | ile daje korekta, a ile zmienianie wag |
+| `correction_and_weights_gains.csv` | ile daje korekta, a ile stały krok, z korektą i bez niej |
+| `correction_orders.csv` | podział zysku na korektę, dobór wag i ich zmienianie, w obu kolejnościach |
 | `large_batches.csv` | udział największych paczek i liczba paczek wygranych przez stały krok |
 | `batch_means.csv` | tabela główna ze zwykłą średnią po paczkach obok średniej ważonej liczbą rozmów |
 

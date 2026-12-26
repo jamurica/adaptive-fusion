@@ -140,7 +140,9 @@ Funkcja wczytująca domyślnie kończy na wrześniu 2009.
 
 - **zawsze „nie”**: tylko trafność,
 - **udział „tak” w uczeniu**: stałe prawdopodobieństwo 0,0484,
-- **dotychczasowy udział klasy 1**: uaktualniany po każdej paczce.
+- **dotychczasowy udział klasy 1**: uaktualniany po każdej paczce, ale liczony od początku uczenia, więc powolny,
+- **udział „tak” w ostatnich 12 paczkach**: [prognoza bez modelu](METHOD.md#dodatki-do-opisu-wyników-na-danych-rzeczywistych), która szybko
+  śledzi zmiany, tak jak korekta. Dodana po obejrzeniu wyników strojenia, a przed użyciem danych testowych.
 
 **Trafność niewiele tu mówi.** Odpowiedzi „nie” jest dużo więcej, więc samo powtarzanie „nie” trafia w większości rozmów. Główną miarą
 jest Brier Score.
@@ -175,6 +177,7 @@ uczenia i zamrożono. Klas nie wyrównujemy wagami ani losowaniem.
 | MLP | 0,1369 | 0,1393 | 0,1530 | 0,1529 |
 | udział „tak” w uczeniu | 0,1427 | - | 0,1427 | - |
 | dotychczasowy udział klasy 1 | 0,1380 | - | 0,1380 | - |
+| udział „tak” w ostatnich 12 paczkach | 0,1254 | - | 0,1254 | - |
 
 Trafność wszystkich tych prognoz i zasady zawsze „nie” jest taka sama: 84,5%. Bez korekty żadna
 prognoza modelu nie przekracza bowiem 0,5: największa to 0,31.
@@ -307,30 +310,77 @@ prognozach bez korekty, a najlepszy stały krok wybieramy z tych samych 24 ustaw
 | „economy” | stałe zoptymalizowane wagi | 0,1382 [0,0939; 0,3045] | 0,1229 [0,0903; 0,2396] | 0,1376 | 0,1223 |
 | „economy” | najlepszy stały krok | 0,1382 [0,0939; 0,3045] | 0,1221 [0,0895; 0,2387] | 0,1376 | 0,1213 |
 
-**Ile dają korekta i zmienianie wag.** Zysk x 1000 (plus: mniejszy błąd):
+**Ile z zysku daje korekta, ile dobór wag, a ile ich zmienianie.** Cały zysk to droga od równych wag bez korekty do najlepszego stałego
+kroku z korektą. Dzielimy ją na trzy części:
 
-| Co daje zysk | „client”, 10 ziaren | „client”, ziarno 42 | „economy”, 10 ziaren | „economy”, ziarno 42 |
-|---|---|---|---|---|
-| korekta przy równych wagach | 16,40 [3,41; 69,99] | 16,38 [3,41; 69,94] | 23,25 [7,11; 87,89] | 23,64 [7,29; 89,26] |
-| zmienianie wag z korektą, względem: równe wagi | 1,00 [0,40; 2,99] | 1,53 [0,60; 4,49] | 1,14 [0,33; 4,41] | 1,47 [0,29; 6,22] |
-| zmienianie wag z korektą, względem: stałe zoptymalizowane wagi | 0,16 [-0,01; 0,63] | -0,05 [-0,13; 0,01] | 0,73 [0,17; 1,25] | 0,97 [0,37; 2,28] |
-| zmienianie wag bez korekty, względem: równe wagi | 1,12 [0,46; 3,58] | 2,66 [1,17; 8,16] | 8,32 [4,00; 25,09] | 8,79 [4,17; 26,79] |
-| zmienianie wag bez korekty, względem: stałe zoptymalizowane wagi | 0,08 [0,00; 0,36] | 0,00 [0,00; 0,00] | 0,00 [0,00; 0,00] | 0,00 [0,00; 0,00] |
+- **korekta**: ta sama metoda z korektą zamiast bez niej,
+- **dobór wag**: stałe zoptymalizowane wagi zamiast równych,
+- **zmienianie wag**: najlepszy stały krok zamiast stałych zoptymalizowanych wag.
 
-- **Prawie wszystko daje korekta.** Od równych wag bez korekty do stałego kroku z korektą błąd maleje o 17,4 tysięcznych na „client”
-  i o 24,4 na „economy”. Sama korekta równych wag daje z tego 16,4 i 23,3, czyli 94-95%.
-- **Na „economy” korekta przejmuje większość pracy wag.** Bez niej zmienianie wag daje względem równych wag 8,3 tysięcznych, a z nią
-  już tylko 1,1. Bez korekty równe wagi psują LR i MLP, które prawie zawsze zapowiadają „nie”, a korekta to w dużej mierze naprawia.
-- **Wzorzec „bez korekty zysk wyraźny, z korektą nie” w pełni nie występuje.** Na „client” zysk względem równych wag jest wyraźny
-  w obu przypadkach, a względem stałych zoptymalizowanych wag w żadnym. Na „economy” zysk względem stałych wag jest wyraźny dopiero
-  z korektą.
-- **Duża część zysku korekty to samo śledzenie udziału „tak”.** W jednorazowym rachunku, którego nie ma w repozytorium,
-  prognozowaliśmy każdą paczkę udziałem „tak” z najwyżej 12 poprzednich paczek strojenia, bez żadnego modelu. Błąd wyniósł 0,1254,
-  a więc dużo mniej niż dla modeli bez korekty. Równe wagi z korektą są od tej prognozy lepsze tylko o 2,3 tysięcznych na „client”
-  [1,1; 7,1] i o 2,6 na „economy” [0,2; 11,5] (ziarno 42).
+Wielkość części zależy od kolejności, dlatego podajemy obie. Zysk x 1000 (plus: mniejszy błąd), ze wspólnym przedziałem z 10 ziaren:
+
+| Kolejność | Część zysku | „client” | Procent | „economy” | Procent |
+|---|---|---|---|---|---|
+| najpierw korekta, potem wagi | korekta | 16,40 [3,41; 69,99] | 94% | 23,25 [7,11; 87,89] | 95% |
+| | dobór wag | 0,84 [0,33; 2,53] | 5% | 0,41 [-0,49; 3,91] | 2% |
+| | zmienianie wag | 0,16 [-0,01; 0,63] | 1% | 0,73 [0,17; 1,25] | 3% |
+| najpierw wagi, potem korekta | dobór wag | 1,04 [0,42; 3,34] | 6% | 8,32 [4,00; 25,09] | 34% |
+| | zmienianie wag | 0,08 [0,00; 0,36] | 0% | 0,00 [0,00; 0,00] | 0% |
+| | korekta | 16,28 [3,36; 69,38] | 94% | 16,07 [3,53; 67,00] | 66% |
+| obie | razem | 17,40 [3,92; 72,69] | 100% | 24,39 [7,73; 91,34] | 100% |
+
+- **Korekta daje 94-95% zysku, gdy dodajemy ją jako pierwszą.** Gdy najpierw dobieramy wagi, na „client” to nadal 94%, ale na „economy”
+  już tylko **66%**. Korekta jest więc największą częścią w obu kolejnościach, a zdanie o 95% na „economy” dotyczy tylko pierwszej z nich.
+- **Na „economy” korekta i dobór wag częściowo naprawiają to samo.** Bez korekty równe wagi psują LR i MLP, które prawie zawsze
+  zapowiadają „nie”. Pomaga wtedy oddanie całej wagi RF (8,3 tysięcznych). Gdy korekta działa, ten dobór daje tylko 0,4, a jego
+  przedział zawiera zero.
+- **Samo zmienianie wag daje mało w każdej kolejności**: najwyżej 0,7 tysięcznych, czyli 3% zysku. Wyraźne jest tylko na „economy”
+  z korektą. Wzorzec „bez korekty zysk wyraźny, z korektą nie” więc nie występuje.
+- Dla ziarna 42 korekta dodana jako pierwsza daje 91% na „client” i 94% na „economy”, a dodana na końcu 85% i 65%.
 
 To opis, a nie dowód przyczyny. Wykresy `correction_and_weights.png` pokazują to samo: prognoza bez korekty stoi w miejscu, a prognoza
 z korektą podąża za udziałem „tak”, ale z opóźnieniem. Na przykład w czerwcu 2009 dogania go dopiero po kilku paczkach.
+
+### Modele z korektą a prognoza bez modelu
+
+Udział „tak” w ostatnich 12 paczkach ma Brier Score **0,1254**, bez żadnego modelu. To dużo mniej niż modele bez korekty
+(0,137-0,155). Tabela pokazuje, ile modele dodają do samego śledzenia tego udziału: błąd metody **z korektą** minus błąd tej prognozy,
+x 1000, ze wspólnym przedziałem. „Lepsza w” to liczba ziaren, w których cały przedział tego ziarna leży poniżej zera:
+
+| Metoda z korektą | „client” | Lepsza w | „economy” | Lepsza w |
+|---|---|---|---|---|
+| LR | -2,26 [-7,21; -1,04] | 10 z 10 | 0,00 [0,00; 0,01] | 0 z 10 |
+| RF | -0,15 [-0,91; 0,18] | 0 z 10 | -2,53 [-12,65; 0,19] | 1 z 10 |
+| XGB | -0,84 [-2,63; -0,39] | 10 z 10 | -0,42 [-1,14; -0,09] | 10 z 10 |
+| MLP | -2,44 [-7,60; -1,13] | 10 z 10 | -2,42 [-5,54; -1,12] | 10 z 10 |
+| równe wagi | -1,64 [-5,28; -0,78] | 10 z 10 | -2,12 [-8,74; -0,18] | 10 z 10 |
+| najlepszy stały krok | -2,64 [-8,18; -1,21] | 10 z 10 | -3,26 [-13,13; -0,61] | 10 z 10 |
+
+- **Połączone modele z korektą są wyraźnie lepsze od samego śledzenia**, ale o 1,6-3,3 tysięcznych, czyli o 1-3% błędu.
+- **Nie każdy model coś dodaje.** Dla RF nie widać tego w żadnej wersji. Na „economy” ma on dużą średnią przewagę, ale bardzo
+  niepewną.
+- **LR na „economy” nie dodaje niczego**: po korekcie jest praktycznie tą samą prognozą. Zapowiada zawsze prawie zero, więc korekta
+  zamienia ją w udział „tak” z ostatnich 12 paczek.
+- **Dużą część zysku korekty da się więc uzyskać bez modeli**, śledząc sam udział „tak”.
+
+### Czy pomagają dalsze zmiany, czy lepszy start?
+
+[Zatrzymany stały krok](METHOD.md#dodatki-do-opisu-wyników-na-danych-rzeczywistych) zmienia wagi tylko do końca rozgrzewki, a jego korekta
+działa dalej. To tylko opis, nie część zasady. Różnice błędu x 1000, ze wspólnym przedziałem:
+
+| Różnica | „client” | Wyraźnie poniżej zera w | „economy” | Wyraźnie poniżej zera w |
+|---|---|---|---|---|
+| **zwykły minus zatrzymany** | -0,17 [-0,56; -0,05] | 9 z 10 | -0,86 [-3,44; -0,23] | 8 z 10 |
+| zatrzymany minus stałe zoptymalizowane wagi | 0,01 [-0,28; 0,27] | 3 z 10 | 0,13 [-0,60; 3,00] | 0 z 10 |
+| zatrzymany minus równe wagi | -0,83 [-2,46; -0,34] | 10 z 10 | -0,28 [-1,01; -0,03] | 5 z 10 |
+
+Zatrzymany stały krok ma średni błąd 0,1229 na „client” i 0,1230 na „economy”, a zwykły 0,1228 i 0,1221.
+
+- **„economy”: przewaga nad stałymi wagami bierze się z dalszych zmian**, a nie z lepszego startu. Zatrzymany krok nie jest
+  od nich wyraźnie lepszy, a średnio jest nawet minimalnie gorszy.
+- **„client”: dalsze zmiany też pomagają, ale zysk jest mniejszy od $\delta$** (0,17 wobec 0,37 tysięcznych). Werdykt „nie wykazano”
+  się nie zmienia, bo zasada porównuje stały krok ze stałymi i z równymi wagami, a nie z zatrzymanym.
+- Ustawienie kroku wybrano dla wag, które mogą się zmieniać, więc to porównanie lekko sprzyja zwykłemu krokowi.
 
 ### Odpowiedzi
 
@@ -339,8 +389,13 @@ z korektą podąża za udziałem „tak”, ale z opóźnieniem. Na przykład w 
 - **Bez korekty: nie.** Na „client” od obu stałych prognoz lepszy jest tylko MLP i tylko dla ziarna 42, czyli w 1 z 10 ziaren. LR, RF
   i XGB są wyraźnie gorsze od dotychczasowego udziału klasy 1. Na „economy” żaden model nie jest wyraźnie lepszy od obu prognoz, poza
   RF w 1 z 10 ziaren, a LR i MLP są wyraźnie gorsze od obu.
-- **Z korektą: tak**, wszystkie cztery, w obu wersjach i w 10 z 10 ziaren. Brier Score jest mniejszy o 0,013-0,016 od dotychczasowego
-  udziału klasy 1. To porównanie sprzyja jednak modelom, bo korekta szybko śledzi udział „tak”, a ten punkt odniesienia robi to powoli.
+- **Z korektą: częściowo.** Najważniejsze jest porównanie z [udziałem „tak” z ostatnich 12 paczek](#modele-z-korektą-a-prognoza-bez-modelu),
+  bo śledzi on zmiany tak samo szybko jak korekta. Na „client” wyraźnie lepsze są od niego LR, XGB i MLP (10 z 10 ziaren), a RF
+  nie (0 z 10). Na „economy” wyraźnie lepsze są XGB i MLP (10 z 10), a LR (0 z 10) i RF (1 z 10) nie.
+- **Równe wagi i najlepszy stały krok z korektą są lepsze w obu wersjach**, w 10 z 10 ziaren, ale przewaga jest mała: 1,6-3,3
+  tysięcznych.
+- Od powolnego dotychczasowego udziału klasy 1 wszystkie cztery modele z korektą są wyraźnie lepsze w 10 z 10 ziaren, o 0,013-0,016.
+  To łatwy sprawdzian: większość tej przewagi (0,0126) ma już sama prognoza z ostatnich 12 paczek.
 
 **2. Czy zmienianie wag było potrzebne?** Różnice to błąd najlepszego stałego kroku minus błąd drugiej metody, x 1000:
 
@@ -358,11 +413,12 @@ z korektą podąża za udziałem „tak”, ale z opóźnieniem. Na przykład w 
 - **„economy”: tak**, według nowej i starszej zasady, przy każdej długości bloków i przy zwykłej średniej po paczkach. Zysk jest
   większy od $\delta$ (0,37 tysięcznych), ale mały. Osobno liczone ziarna dają „tak” tylko w 5 z 10. Wspólny werdykt jest pewniejszy, bo
   średnia z 10 ziaren waha się mniej niż jedno ziarno.
-- **„Tak” nie mówi, skąd jest zysk.** Nie sprawdzaliśmy, ile dałyby wagi stałego kroku zatrzymane po rozgrzewce. Do tego krok wybrano
-  spośród 24 ustawień na tych samych paczkach, co mu lekko sprzyja.
+- **Skąd jest zysk na „economy”?** Z dalszych zmian wag, a nie z lepszego startu, co pokazuje [zatrzymany stały
+  krok](#czy-pomagają-dalsze-zmiany-czy-lepszy-start). Krok wybrano jednak spośród 24 ustawień na tych samych paczkach, co mu lekko sprzyja.
 - **Stałe zoptymalizowane wagi oddają tu wszystko jednemu modelowi**: na „economy” zawsze RF, a na „client” MLP w 5 ziarnach i LR w 5.
 
-**3. Ile daje korekta, a ile zmienianie wag?** 94-95% całego zysku daje korekta. Szczegóły są [wyżej](#korekta-a-wagi).
+**3. Ile daje korekta, a ile zmienianie wag?** Korekta dodana jako pierwsza daje 94% zysku na „client” i 95% na „economy”, a dodana po
+wagach 94% i 66%. Zmienianie wag, oddzielone od ich doboru, daje w każdej kolejności najwyżej 3%. Szczegóły są [wyżej](#korekta-a-wagi).
 
 **4. Czy ustawienia z danych syntetycznych są tu dobre?** O ile większy jest błąd niż przy najlepszym ustawieniu tej samej metody
 z tego zbioru, dla ziarna 42 i średnio z 10 ziaren:

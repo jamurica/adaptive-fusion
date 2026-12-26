@@ -1400,7 +1400,7 @@ a obok podajemy wynik dla jednego ustawienia, wybranego na ziarnie 42.
 - **Zysk pomijalny**: odpowiedź brzmi „tak”, ale mniejsza z dwóch średnich przewag jest poniżej [$\delta$](#warunki-hipotezy-i-margines-delta)
   z ziarna 42.
 - **„Tak” nie mówi, skąd jest zysk.** Może pochodzić z samego lepszego startu, czyli z wag wybranych w rozgrzewce, a nie z dalszych
-  zmian.
+  zmian. Opisuje to osobno [zatrzymany stały krok](#dodatki-do-opisu-wyników-na-danych-rzeczywistych), który nie jest częścią zasady.
 
 **Kiedy powstał wspólny werdykt.** Po obejrzeniu wyników strojenia Elec2 i NBA, ale przed wynikami Bank Marketing i przed użyciem
 jakichkolwiek danych testowych. Promotorka jeszcze go nie potwierdziła.
@@ -1442,7 +1442,7 @@ i [Bank Marketing](BANK.md#odpowiedzi).
 
 ### Dodatki do opisu wyników na danych rzeczywistych
 
-**Status: zaimplementowane.** To tylko opis. **Zasada „czy zmienianie wag było potrzebne”, wybór ustawień i werdykty się nie zmieniają.**
+**Status: zaimplementowane i policzone dla trzech zbiorów rzeczywistych.** To tylko opis. **Zasada „czy zmienianie wag było potrzebne”, wybór ustawień i werdykty się nie zmieniają.**
 
 **Kiedy powstały.** Prognozę bez modelu i zatrzymany stały krok dodano **po obejrzeniu wyników strojenia Elec2, NBA i Bank
 Marketing, ale przed użyciem jakichkolwiek danych testowych**.
@@ -1461,6 +1461,20 @@ $$\hat p_t = \frac{\text{liczba jedynek w paczkach } t-k-12, \dots, t-k-1}{\text
 **2. Zatrzymany stały krok.** Pokazuje, ile zysku dają zmiany wag po rozgrzewce, a ile lepsza mieszanka na jej końcu. Wagi zmieniają się jak
 w zwykłym stałym kroku, aż poznamy etykiety ostatniej paczki rozgrzewki, a potem stoją. Korekta uczy się dalej po każdej paczce. Każde
 ziarno ma to samo ustawienie co zwykły stały krok. Podajemy różnicę: zwykły minus zatrzymany.
+
+**Wyniki na okresach strojenia**, różnice x 1000 ze wspólnym przedziałem z 10 ziaren (minus: pierwsza metoda ma mniejszy błąd):
+
+| Dane | Najlepszy stały krok z korektą minus prognoza bez modelu | Zwykły stały krok minus zatrzymany |
+|---|---|---|
+| Elec2, cechy „relative” | -143,69 [-159,50; -127,38] | 0,01 [-0,06; 0,10] |
+| Elec2, cechy „levels” | -111,25 [-128,58; -92,49] | -2,20 [-4,56; -0,94] |
+| NBA | -23,10 [-28,58; -17,64] | -0,34 [-0,60; 0,01] |
+| Bank Marketing, cechy „client” | -2,64 [-8,18; -1,21] | -0,17 [-0,56; -0,05] |
+| Bank Marketing, cechy „economy” | -3,26 [-13,13; -0,61] | -0,86 [-3,44; -0,23] |
+
+- Na Bank Marketing modele dodają niewiele do samego śledzenia udziału klasy 1, a na Elec2 i NBA dużo.
+- W obu przypadkach z werdyktem „tak”, czyli „levels” i „economy”, wyraźną część przewagi nad stałymi zoptymalizowanymi wagami dają zmiany
+  wag po rozgrzewce.
 
 Kod: `recent_class_share` i `frozen_step` w `real_check.py`, `FrozenAfterWarmup` w `reference_methods.py`, porównania w `elec2_seed_check.py`.
 Testy sprawdzają prognozę na ręcznie policzonym przykładzie z paczkami różnej wielkości oraz to, że żadna z obu metod nie widzi nieznanych etykiet.
@@ -1532,9 +1546,10 @@ w porównaniach podajemy też kilka stałych kroków z tymi samymi stałymi usta
     o równych wagach i z jednym werdyktem z 10 ziaren, czeka na potwierdzenie promotorki.
 11. **Dane NBA.** Cech, podziału, średniej z 10 ziaren i [reguły dotyczącej absencji](NBA.md#reguła-odpowiedzi) nie potwierdziła
     jeszcze promotorka. Trzeba też z nią omówić, jak pokazać wyniki zgodnie z [warunkami NBA.com](NBA.md#co-to-za-dane).
-12. **Dane Bank Marketing.** [Dwóch wersji cech](BANK.md#cechy-dwie-wersje) i podziału nie potwierdziła jeszcze promotorka. Prawie cały
-    zysk daje tam [korekta](BANK.md#korekta-a-wagi), a dużą jego część da się uzyskać, śledząc sam udział „tak”. Warto omówić, czy dodać taki
-    szybki punkt odniesienia do końcowych eksperymentów.
+12. **Dane Bank Marketing.** [Dwóch wersji cech](BANK.md#cechy-dwie-wersje) i podziału nie potwierdziła jeszcze promotorka. Większość
+    zysku daje tam [korekta](BANK.md#korekta-a-wagi), a dużą jego część da się uzyskać, śledząc sam udział „tak”. [Prognoza bez
+    modelu](#dodatki-do-opisu-wyników-na-danych-rzeczywistych) już to mierzy na okresach strojenia. Z promotorką trzeba ustalić, czy ma być
+    stałym punktem odniesienia w końcowych eksperymentach.
 
 ## Źródła
 

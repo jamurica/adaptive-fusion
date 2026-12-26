@@ -162,6 +162,9 @@ całym zbiorze 85,3% trafności, i zaleca porównywać z tym każdą metodę. Dl
 
 Przy opóźnieniu $k$ poprzednia etykieta pochodzi z wiersza $i - 1 - 48k$.
 
+Trzeci to [prognoza bez modelu](METHOD.md#dodatki-do-opisu-wyników-na-danych-rzeczywistych): **udział UP w ostatnich 12 paczkach**. Dodano ją po obejrzeniu
+wyników strojenia, a przed użyciem danych testowych.
+
 ## Wyniki na okresie strojenia
 
 Prawdziwe prawdopodobieństwa nie są tu znane. Główną miarą jest więc Brier Score, a dodatkowymi Log Loss i trafność przy
@@ -195,11 +198,12 @@ Każdy model ma co najmniej jedną wartość na brzegu siatki. Siatek modeli baz
 | powtórzona poprzednia etykieta | - | - | 86,13% |
 | P(UP) przy znanej poprzedniej etykiecie | 0,1189 | 0,4004 | 86,13% |
 | dotychczasowy udział klasy 1 | 0,2405 | 0,6741 | 60,43% |
+| udział klasy 1 w ostatnich 12 paczkach | 0,2415 | - | - |
 
 - **„relative”: wszystkie modele mają mniejszy błąd niż P(UP) przy znanej poprzedniej etykiecie.** Trafność jest prawie taka
   sama jak przy powtarzaniu etykiety: RF, XGB i MLP są lepsze najwyżej o 0,5 punktu procentowego, a LR minimalnie gorsza. Zysk
   polega więc na lepszych prawdopodobieństwach, a nie na częstszym trafianiu.
-- **„levels”: żaden model nie pokonuje żadnego z dwóch punktów odniesienia.** To te same liczby co w pierwszym sprawdzeniu.
+- **„levels”: żaden model nie pokonuje żadnego z dwóch punktów odniesienia, które znają poprzednią etykietę.** To te same liczby co w pierwszym sprawdzeniu.
 
 **Dwa różne pojedyncze modele.** Nie wolno ich mylić, bo tylko pierwszy można było wybrać uczciwie:
 
@@ -346,9 +350,8 @@ Na Elec2 obie dają te same odpowiedzi. Tabela dotyczy ziarna 42, a wspólny wer
   zawiera zero. Wyraźnie lepszy jest tylko stacking, a wyraźnie gorsze są równe wagi, LR, XGB i MLP. Przewaga stackingu zależy
   jednak od [ziarna modeli bazowych](#odporność-na-ziarno-modeli-bazowych).
 - **„levels”.** Zmienianie wag pomaga, ale powolne: krok 1% i ruch wag 0,43. Stałe zoptymalizowane wagi oddają wszystko LR,
-  a stały krok po rozgrzewce trzyma mieszankę głównie LR i MLP. W dodatkowym jednorazowym rachunku, którego nie ma w repozytorium,
-  zatrzymaliśmy wagi stałego kroku po rozgrzewce. Błąd wyniósł 0,1314, a więc samo dalsze zmienianie wag dało tylko około 0,8 z 3,0
-  tysięcznych przewagi (różnica -0,84 [-1,76; -0,32]). Reszta to lepsza mieszanka na starcie.
+  a stały krok po rozgrzewce trzyma mieszankę głównie LR i MLP. Ile z przewagi dają dalsze zmiany, a ile lepsza mieszanka na końcu
+  rozgrzewki, pokazuje [zatrzymany stały krok](#zatrzymany-stały-krok).
 - Najlepszy stały krok wybrano spośród 24 ustawień na tych samych paczkach, co mu lekko sprzyja. Odpowiedź „tak” dla „levels”
   jest przez to trochę zbyt łatwa, a odpowiedź „nie” dla „relative” tym mocniejsza.
 - Na „levels” sam MLP jest prawie tak samo dobry jak stały krok (0,1308 wobec 0,1306), ale wiemy to dopiero po fakcie. Model
@@ -445,8 +448,47 @@ i najlepszy stały krok są wybrane od nowa dla każdego ziarna. Różnice x 100
 | „relative” | 0,01 [-0,06; 0,10] | -2,32 [-3,11; -1,69] | nie wykazano, że zmienianie wag było potrzebne | nie wykazano |
 | „levels” | -3,45 [-5,38; -2,16] | -18,69 [-30,29; -11,89] | **tak** | tak |
 
-Zysk na „levels” jest dużo większy od $\delta$ (0,45 tysięcznych), więc nie jest pomijalny. „Tak” nie mówi jednak, skąd jest zysk:
-[większa jego część](#odpowiedzi) to lepsza mieszanka na starcie.
+Zysk na „levels” jest dużo większy od $\delta$ (0,45 tysięcznych), więc nie jest pomijalny. „Tak” nie mówi jednak, skąd jest zysk.
+Opisuje to następna część.
+
+#### Zatrzymany stały krok
+
+[Zatrzymany stały krok](METHOD.md#dodatki-do-opisu-wyników-na-danych-rzeczywistych) zmienia wagi tylko do końca rozgrzewki, a jego korekta działa dalej. **To tylko opis,
+nie część zasady.** Dodano go po obejrzeniu wyników strojenia, a przed użyciem danych testowych. Różnice błędu x 1000, wariant B, stały
+krok wybrany od nowa dla każdego ziarna:
+
+| Wersja | Różnica | 10 ziaren | Ziarno 42 | Wyraźnie poniżej zera w |
+|---|---|---|---|---|
+| „levels” | **zwykły minus zatrzymany** | -2,20 [-4,56; -0,94] | -0,84 [-1,76; -0,32] | 9 z 10 |
+| „levels” | zatrzymany minus stałe zoptymalizowane wagi | -1,26 [-3,43; 1,42] | -2,13 [-3,36; -0,74] | 4 z 10 |
+| „levels” | zatrzymany minus równe wagi | -16,49 [-26,23; -10,63] | -17,20 [-27,61; -11,01] | 10 z 10 |
+| „relative” | zwykły minus zatrzymany | 0,01 [-0,06; 0,10] | 0,01 [-0,08; 0,12] | 0 z 10 |
+
+Na „levels” zatrzymany krok ma średni błąd 0,1325, a zwykły 0,1303. Dla ziarna 42 to 0,1314 i 0,1306.
+
+- **Liczby dla ziarna 42 są takie same jak we wcześniejszym jednorazowym rachunku** spoza repozytorium: 0,1314 i -0,84 [-1,76; -0,32].
+- **Wniosek z 10 ziaren jest jednak inny.** Wcześniej pisaliśmy, że większość przewagi nad stałymi zoptymalizowanymi wagami to lepsza
+  mieszanka na starcie. Dla ziarna 42 to prawda: dalsze zmiany dają 0,8 z 3,0 tysięcznych. Średnio jest odwrotnie: dalsze zmiany
+  dają **2,2 z 3,5 tysięcznych**, czyli około 64%, a przewagi samego startu nie widać wyraźnie.
+- Prawie cała przewaga nad **równymi wagami** (16,5 z 18,7 tysięcznych) powstaje już w rozgrzewce.
+- Ustawienie kroku wybrano dla wag, które mogą się zmieniać, więc to porównanie lekko sprzyja zwykłemu krokowi.
+
+#### Metody z korektą a prognoza bez modelu
+
+Udział UP w ostatnich 12 paczkach ma Brier Score 0,2415. Błąd metody z korektą minus błąd tej prognozy, x 1000, wspólny przedział
+z 10 ziaren, wariant B:
+
+| Metoda z korektą | „relative” | Wyraźnie lepsza w | „levels” | Wyraźnie lepsza w |
+|---|---|---|---|---|
+| LR | -133,37 [-148,85; -117,07] | 10 z 10 | -107,99 [-124,99; -89,21] | 10 z 10 |
+| RF | -143,72 [-159,53; -127,39] | 10 z 10 | -44,62 [-65,86; -18,55] | 10 z 10 |
+| XGB | -142,62 [-158,37; -126,38] | 10 z 10 | -56,57 [-77,60; -28,83] | 10 z 10 |
+| MLP | -137,66 [-153,54; -121,24] | 10 z 10 | -104,52 [-123,07; -84,94] | 10 z 10 |
+| równe wagi | -141,37 [-157,12; -125,06] | 10 z 10 | -92,55 [-112,29; -70,22] | 10 z 10 |
+| najlepszy stały krok | -143,69 [-159,50; -127,38] | 10 z 10 | -111,25 [-128,58; -92,49] | 10 z 10 |
+
+Na Elec2 to łatwy sprawdzian, bo udział UP z całych dni nie mówi nic o porze dnia. Trudniejszym punktem odniesienia pozostaje
+P(UP) przy znanej poprzedniej etykiecie.
 
 **Co z tego wynika:**
 
