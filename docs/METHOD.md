@@ -7,9 +7,9 @@ pracy (dokument poza repozytorium).
 Gotowe są rama do oceny metod (patrz [README](../README.md)), generator
 [danych syntetycznych](#dane-syntetyczne), [modele bazowe](#modele-bazowe-i-podział-w-czasie),
 [korekta kalibracji](#4-korekta-kalibracji), [stały krok i proste punkty
-odniesienia](#stały-krok-i-punkty-odniesienia) oraz [pięć metod porównawczych](#metody-porównawcze). Dwa zbiory
-rzeczywiste i wyniki na ich okresach strojenia opisują osobne dokumenty: [Elec2](ELEC2.md) i [NBA](NBA.md). Autorska część
-algorytmu, czyli sygnały, propozycja z kilku kroków i bramka, nie jest jeszcze zaimplementowana ani sprawdzona
+odniesienia](#stały-krok-i-punkty-odniesienia) oraz [pięć metod porównawczych](#metody-porównawcze). Trzy zbiory
+rzeczywiste i wyniki na ich okresach strojenia opisują osobne dokumenty: [Elec2](ELEC2.md), [NBA](NBA.md)
+i [Bank Marketing](BANK.md). Autorska część algorytmu, czyli sygnały, propozycja z kilku kroków i bramka, nie jest jeszcze zaimplementowana ani sprawdzona
 eksperymentalnie.
 
 ## Pomysł w skrócie
@@ -406,8 +406,8 @@ to paczka 70 strumienia.
 
 ### Paczki różnej wielkości
 
-Na danych syntetycznych i na Elec2 wszystkie paczki są równe. Na [NBA](NBA.md#podział) paczka to całe dni z co najmniej
-50 meczami, więc wielkości się różnią. Obowiązują wtedy trzy zasady:
+Na danych syntetycznych i na Elec2 wszystkie paczki są równe. Na [NBA](NBA.md#podział) i [Bank Marketing](BANK.md#podział) paczka to całe
+dni z co najmniej 50 meczami albo rozmowami, więc wielkości się różnią. Obowiązują wtedy trzy zasady:
 
 - metody i korekta liczą **obserwacje, a nie paczki**: suma strat w oknie jest dzielona przez liczbę jego obserwacji,
 - błąd, różnice między metodami i $\delta$ to średnie po obserwacjach, więc większa paczka waży więcej. W każdym losowaniu bloków
@@ -1272,8 +1272,8 @@ zablokować adaptację.
 
 ## Zasady strojenia
 
-**Status: wykonane dla stałego kroku i metod porównawczych na danych syntetycznych i na okresach strojenia Elec2 i NBA, reszta
-zaplanowana.** To wartości startowe i zasady wybrane przez autora pracy. **Nie pochodzą z literatury.** Część z nich zmieniono po
+**Status: wykonane dla stałego kroku i metod porównawczych na danych syntetycznych i na okresach strojenia Elec2, NBA
+i Bank Marketing, reszta zaplanowana.** To wartości startowe i zasady wybrane przez autora pracy. **Nie pochodzą z literatury.** Część z nich zmieniono po
 wynikach na danych do strojenia, ale przed użyciem danych testowych, i jest to zaznaczone. Paczki są numerowane w pełnych
 danych.
 
@@ -1301,14 +1301,14 @@ głównie szybki start, a nie dobrą reakcję na zmianę.
 - Prawdziwe $p$ nie jest znane, więc błędem jest Brier Score prognozy po korekcie.
 - Metody uczone raz (stałe zoptymalizowane wagi i stacking) uczą się w okresie strojenia tylko na rozgrzewce. Inaczej byłyby
   oceniane na danych, które już widziały.
-- Ustawienia modeli bazowych są wybierane po Log Loss na końcu okresu uczenia: na Elec2 na jego ostatniej ćwiartce, a na NBA
-  na całym ostatnim sezonie, 2018/19.
-- Przedziały 95% powstają z losowania bloków kolejnych paczek: po 10 na Elec2 i po 5 na NBA, gdzie paczek jest trzy razy mniej.
-  Na NBA podajemy też wyniki dla bloków po 3 i po 10.
+- Ustawienia modeli bazowych są wybierane po Log Loss na końcu okresu uczenia: na Elec2 na jego ostatniej ćwiartce, na NBA
+  na całym ostatnim sezonie, 2018/19, a na Bank Marketing na październiku-grudniu 2008.
+- Przedziały 95% powstają z losowania bloków kolejnych paczek: po 10 na Elec2 i po 5 na NBA i Bank Marketing, gdzie paczek jest
+  trzy razy mniej. Na tych dwóch zbiorach podajemy też wyniki dla bloków po 3 i po 10.
 - **Końcowe wyniki na danych rzeczywistych podajemy jako średnią z 10 ziaren modeli bazowych.** Ustawienia modeli wybieramy
   od nowa dla każdego ziarna. Uśredniamy błędy i ruch wag, a nie prognozy. Promotorka jeszcze tego nie potwierdziła.
 
-Podział i wyniki są w dokumentach [Elec2](ELEC2.md) i [NBA](NBA.md).
+Podział i wyniki są w dokumentach [Elec2](ELEC2.md), [NBA](NBA.md) i [Bank Marketing](BANK.md).
 
 ### Wybór ustawień do porównań
 
@@ -1349,7 +1349,7 @@ Koncepcja uznaje hipotezę za potwierdzoną, gdy spełnione są trzy warunki. �
 3. **Adaptacja:** w 20 paczkach po znanej zmianie błąd jest mniejszy niż przy stałym kroku, który zmienia wagi
    równie mocno jak bramka. Ten warunek się nie zmienił.
 
-**Hipotezę rozstrzygają tylko dane syntetyczne.** Warunek 3 wymaga znanego momentu zmiany, a na Elec2 i NBA go nie znamy.
+**Hipotezę rozstrzygają tylko dane syntetyczne.** Warunek 3 wymaga znanego momentu zmiany, a na zbiorach rzeczywistych go nie znamy.
 Wyniki z danych rzeczywistych pokazują warunki błędu i stabilności, każdy osobno, ale same nie potwierdzają hipotezy.
 
 **Hipotezę rozstrzyga tylko porównanie ze stałym krokiem.** Osobny wniosek, że sama bramka jest przydatna, wymaga spełnienia
@@ -1375,8 +1375,8 @@ bramki, wybierane jest to o najniższym błędzie.
 
 ### Kiedy zmienianie wag było potrzebne
 
-**Status: oba warunki są zaimplementowane w `real_check.py`, wspólnym dla wszystkich zbiorów rzeczywistych. Wspólny werdykt z 10
-ziaren jest ustalony, ale jeszcze niezaimplementowany.** Piszemy, że na danym zbiorze zmienianie wag było
+**Status: zaimplementowane i policzone dla trzech zbiorów rzeczywistych.** Oba warunki są w `real_check.py`, a wspólny werdykt
+z 10 ziaren w `elec2_seed_check.py`. Piszemy, że na danym zbiorze zmienianie wag było
 potrzebne, tylko gdy najlepszy stały krok jest **wyraźnie lepszy od obu** punktów odniesienia, które wag nie zmieniają:
 
 1. od [stałych zoptymalizowanych wag](#punkty-odniesienia),
@@ -1409,25 +1409,36 @@ jakichkolwiek danych testowych. Promotorka jeszcze go nie potwierdziła.
 wag. Stały krok wygrywa wtedy z wagami źle dobranymi, a to nie dowodzi, że zmienianie wag pomaga.
 
 **Przykład.** Stały krok ma błąd 0,2253, stałe zoptymalizowane wagi 0,2257, a równe wagi 0,2254. Przedział pierwszej różnicy leży
-poniżej zera, ale przedział drugiej zawiera zero. Odpowiedź brzmi „nie”.
+poniżej zera, ale przedział drugiej zawiera zero. Odpowiedź brzmi więc: nie wykazano.
 
 **Starsza zasada** miała tylko pierwszy warunek. Zaostrzono ją **po obejrzeniu wyników NBA na okresie strojenia, ale przed użyciem
-danych testowych**. W dokumentach o danych podajemy odpowiedzi według obu zasad, a obowiązuje nowa. Nowa zasada może tylko zmienić
-„tak” na „nie”, nigdy odwrotnie. Promotorka jeszcze jej nie potwierdziła.
+danych testowych**. W dokumentach o danych podajemy odpowiedzi według obu zasad, a obowiązuje nowa. Dla tych samych danych nowa zasada może tylko
+zmienić „tak” na „nie wykazano”, nigdy odwrotnie. Promotorka jeszcze jej nie potwierdziła.
 
 Pojedynczy model i stałe wagi zawsze mają nieruchome wagi, więc sama stabilność niczego nie dowodzi. Liczy się dopiero tam,
 gdzie zmienianie wag było potrzebne albo gdzie bramka ma je powstrzymać bez straty.
 
-**Wyniki na okresach strojenia.** Liczby w nawiasach mówią, w ilu z 10 ziaren modeli bazowych odpowiedź brzmi „tak”, gdy najlepszy
-stały krok wybieramy od nowa dla każdego ziarna:
+**Werdykty na okresach strojenia.** Różnice to błąd najlepszego stałego kroku minus błąd drugiej metody, x 1000, ze wspólnym
+przedziałem z 10 ziaren. W nawiasie przy werdykcie jest liczba ziaren, które liczone osobno dają „tak”:
 
-| Dane | Nowa zasada | Starsza zasada |
-|---|---|---|
-| Elec2, cechy „relative” | nie (0 z 10) | nie (0 z 10) |
-| Elec2, cechy „levels” | tak (10 z 10) | tak (10 z 10) |
-| NBA | nie (0 z 10) | nie (6 z 10) |
+| Dane | Ze stałymi zoptymalizowanymi wagami | Z równymi wagami | $\delta$ x 1000 | Nowa zasada | Starsza zasada |
+|---|---|---|---|---|---|
+| Elec2, cechy „relative” | 0,01 [-0,06; 0,10] | -2,32 [-3,11; -1,69] | 0,30 | nie wykazano (0 z 10) | nie wykazano (0 z 10) |
+| Elec2, cechy „levels” | -3,45 [-5,38; -2,16] | -18,69 [-30,29; -11,89] | 0,45 | **tak** (10 z 10) | tak (10 z 10) |
+| NBA | -0,52 [-0,80; -0,11] | -0,19 [-0,44; 0,16] | 0,68 | nie wykazano (0 z 10) | tak (6 z 10) |
+| Bank Marketing, cechy „client” | -0,16 [-0,63; 0,01] | -1,00 [-2,99; -0,40] | 0,37 | nie wykazano (3 z 10) | nie wykazano (3 z 10) |
+| Bank Marketing, cechy „economy” | -0,73 [-1,25; -0,17] | -1,14 [-4,41; -0,33] | 0,37 | **tak** (5 z 10) | tak (5 z 10) |
 
-Szczegóły i zastrzeżenia są w dokumentach [Elec2](ELEC2.md#odpowiedzi) i [NBA](NBA.md#odpowiedzi).
+- **Zysk pomijalny** nie wystąpił w żadnym werdykcie.
+- **Zwykła średnia po paczkach nie zmienia żadnego werdyktu**, a na NBA i „economy” nie zmienia go też długość bloków. Na „client” przy blokach
+  po 3 wychodzi „tak, ale zysk jest pomijalny”.
+- **Na NBA nowa zasada zmienia odpowiedź.** Starsza daje „tak” tylko dlatego, że stałe wagi są tam źle dobrane. Od równych wag stały
+  krok nie jest wyraźnie lepszy.
+- „Tak” dotyczy tylko wersji cech z poziomami: „levels” i „economy”. To w nich wartości cech w okresie strojenia różnią się od tych
+  z uczenia. To obserwacja z dwóch zbiorów, a nie dowód przyczyny.
+
+Szczegóły i zastrzeżenia są w dokumentach [Elec2](ELEC2.md#odpowiedzi), [NBA](NBA.md#odpowiedzi)
+i [Bank Marketing](BANK.md#odpowiedzi).
 
 ### Progi sygnału D
 
@@ -1457,7 +1468,7 @@ Szczegóły i zastrzeżenia są w dokumentach [Elec2](ELEC2.md#odpowiedzi) i [NB
   ustawienie na brzegu. Na Elec2 [znowu wygrały brzegi](ELEC2.md#metody-fuzji), a siatki zostają bez zmian.
 - **$r = 0$, $\xi = 0$ i $g = 1$ to naturalne granice, a nie brzegi.** Oznaczają brak zmian najlepszych wag albo brak
   zapominania, więc dalej już nic nie ma.
-- Te same siatki obowiązują na danych syntetycznych, na Elec2 i na NBA.
+- Te same siatki obowiązują na danych syntetycznych, na Elec2, na NBA i na Bank Marketing.
 - Promotorka jeszcze nowych siatek nie potwierdziła.
 
 Propozycja wewnątrz bramki nie jest strojona: ma okno 2 paczek i zapominanie 0,95. Żeby pokazać wpływ samej bramki,
@@ -1493,9 +1504,12 @@ w porównaniach podajemy też kilka stałych kroków z tymi samymi stałymi usta
    warunku 3.
 9. **Cechy Elec2.** [Obu wersji cech](ELEC2.md#cechy-dwie-wersje) nie potwierdziła jeszcze promotorka.
 10. **Zasada „czy zmienianie wag było potrzebne”.** [Zaostrzona wersja](#kiedy-zmienianie-wag-było-potrzebne), z drugim warunkiem
-    o równych wagach, czeka na potwierdzenie promotorki.
+    o równych wagach i z jednym werdyktem z 10 ziaren, czeka na potwierdzenie promotorki.
 11. **Dane NBA.** Cech, podziału, średniej z 10 ziaren i [reguły dotyczącej absencji](NBA.md#reguła-odpowiedzi) nie potwierdziła
     jeszcze promotorka. Trzeba też z nią omówić, jak pokazać wyniki zgodnie z [warunkami NBA.com](NBA.md#co-to-za-dane).
+12. **Dane Bank Marketing.** [Dwóch wersji cech](BANK.md#cechy-dwie-wersje) i podziału nie potwierdziła jeszcze promotorka. Prawie cały
+    zysk daje tam [korekta](BANK.md#korekta-a-wagi), a dużą jego część da się uzyskać, śledząc sam udział „tak”. Warto omówić, czy dodać taki
+    szybki punkt odniesienia do końcowych eksperymentów.
 
 ## Źródła
 

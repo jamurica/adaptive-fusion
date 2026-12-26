@@ -6,7 +6,7 @@ klasyfikatorów binarnych i dostosowuje ich wagi, gdy dane zmieniają się w cza
 ## Status
 
 **Gotowe są rama do oceny metod, dane syntetyczne, modele bazowe, korekta kalibracji, stały krok, pięć metod
-porównawczych i dwa zbiory rzeczywiste, Elec2 i NBA. Autorskiego algorytmu z bramką jeszcze nie ma.**
+porównawczych i trzy zbiory rzeczywiste: Elec2, NBA i Bank Marketing. Autorskiego algorytmu z bramką jeszcze nie ma.**
 
 | Element | Stan |
 |---|---|
@@ -19,18 +19,21 @@ porównawczych i dwa zbiory rzeczywiste, Elec2 i NBA. Autorskiego algorytmu z br
 | Brier Score, Log Loss, nadwyżka błędu i miara zmienności wag | zaimplementowane |
 | Dane syntetyczne: osiem scenariuszy ze znaną zmianą i prawdziwym prawdopodobieństwem | zaimplementowane i przetestowane |
 | Podział w czasie na uczenie, strojenie i test | zaimplementowany i przetestowany |
-| Modele bazowe: regresja logistyczna, Random Forest, XGBoost, MLP | zaimplementowane i przetestowane, uczone na danych syntetycznych, na Elec2 i na NBA |
+| Modele bazowe: regresja logistyczna, Random Forest, XGBoost, MLP | zaimplementowane i przetestowane, uczone na danych syntetycznych i na trzech zbiorach rzeczywistych |
 | Sprawdzenie, czy po zmianie relacji najlepszy jest inny model | [potwierdzone](docs/METHOD.md#sprawdzenie-czy-wagi-mają-na-co-reagować) na 10 ziarnach rozwojowych |
 | Sprawdzenie, czy mieszanka modeli bywa lepsza od najlepszego modelu | [potwierdzone](docs/METHOD.md#sprawdzenie-czy-mieszanka-modeli-jest-lepsza-od-najlepszego-modelu) w scenariuszu `concept_partial` na 10 ziarnach rozwojowych |
 | Sprawdzenie, czy zmienianie wag się opłaca | [na 10 ziarnach rozwojowych](docs/METHOD.md#sprawdzenie-czy-zmienianie-wag-się-opłaca): tak, gdy zmienia się relacja między cechami a etykietą; nie, gdy najlepszy model pozostaje ten sam |
 | Porównanie stałego kroku z tymi metodami | [na 10 ziarnach rozwojowych](docs/METHOD.md#sprawdzenie-stały-krok-na-tle-metod-porównawczych): DMA i QP-Bayes mają wyraźnie mniejszy średni błąd, o 4-5%; BOA i ważenie według straty nie różnią się wyraźnie; stacking jest gorszy. **Zastrzeżenie do DMA:** `no_drift` i `unused_feature` dają te same liczby, więc spokojny przypadek liczy się podwójnie. Liczony raz (siedem scenariuszy), przy tych samych ustawieniach metod, bez ponownego strojenia, daje dla DMA [brak wyraźnej różnicy](docs/METHOD.md#spokojny-przypadek-liczy-się-podwójnie). W końcowych eksperymentach [zawsze podamy oba wyniki](docs/METHOD.md#dane-syntetyczne-1) |
 | Algorytm adaptacyjny z bramką | tylko [opis](docs/METHOD.md), wersja robocza |
-| Strojenie metod fuzji | wykonane dla stałego kroku i metod porównawczych na danych syntetycznych i na okresach strojenia Elec2 i NBA; dla bramki tylko [zasady](docs/METHOD.md#zasady-strojenia) |
+| Strojenie metod fuzji | wykonane dla stałego kroku i metod porównawczych na danych syntetycznych i na okresach strojenia Elec2, NBA i Bank Marketing; dla bramki tylko [zasady](docs/METHOD.md#zasady-strojenia) |
 | Zbiór Elec2: pobieranie, kontrola danych, dwie wersje cech bez wycieku, podział | zaimplementowane i przetestowane, [opis](docs/ELEC2.md) |
-| Metody na Elec2 | [tylko na okresie strojenia](docs/ELEC2.md#wyniki-na-okresie-strojenia): z cechami „relative” modele bazowe mają mniejszy błąd niż prognoza z poprzedniej etykiety, a zmienianie wag nie było potrzebne; z cechami „levels” modele z nią przegrywają, a zmienianie wag było potrzebne; te odpowiedzi prawie nie zależą od [ziarna modeli bazowych](docs/ELEC2.md#odporność-na-ziarno-modeli-bazowych), ale wielkości różnic tak; okres testowy nieużyty |
+| Metody na Elec2 | [tylko na okresie strojenia](docs/ELEC2.md#wyniki-na-okresie-strojenia): z cechami „relative” modele bazowe mają mniejszy błąd niż prognoza z poprzedniej etykiety, a potrzeby zmieniania wag nie wykazano; z cechami „levels” modele z nią przegrywają, a zmienianie wag było potrzebne; te odpowiedzi prawie nie zależą od [ziarna modeli bazowych](docs/ELEC2.md#odporność-na-ziarno-modeli-bazowych), ale wielkości różnic tak; okres testowy nieużyty |
 | Zbiór NBA: pobieranie, kontrola danych, cechy bez wycieku, paczki z całych dni, podział | zaimplementowane i przetestowane, [opis](docs/NBA.md) |
-| Metody na NBA | [tylko na okresie strojenia](docs/NBA.md#wyniki-na-okresie-strojenia): modele bazowe mają mniejszy błąd niż stałe prognozy, ale nie trafiają wyraźnie częściej niż zasada „wygra zespół z lepszym bilansem”; zmienianie wag nie było potrzebne, w 10 z 10 [ziaren modeli bazowych](docs/NBA.md#odpowiedzi); nie da się rozstrzygnąć, czy [absencje graczy](docs/NBA.md#absencje-dryf-czy-szum) to dryf, czy szum; sezony testowe nieużyte |
-| Pozostałe dane rzeczywiste | brak |
+| Metody na NBA | [tylko na okresie strojenia](docs/NBA.md#wyniki-na-okresie-strojenia): modele bazowe mają mniejszy błąd niż stałe prognozy, ale nie trafiają wyraźnie częściej niż zasada „wygra zespół z lepszym bilansem”; nie wykazano, że [zmienianie wag](docs/NBA.md#odpowiedzi) było potrzebne; nie da się rozstrzygnąć, czy [absencje graczy](docs/NBA.md#absencje-dryf-czy-szum) to dryf, czy szum; sezony testowe nieużyte |
+| Zbiór Bank Marketing: kontrola danych, odtworzenie dat, dwie wersje cech, paczki z całych dni, podział | zaimplementowane i przetestowane, [opis](docs/BANK.md) |
+| Metody na Bank Marketing | [tylko na okresie strojenia](docs/BANK.md#wyniki-na-okresie-strojenia): bez korekty modele bazowe na ogół nie wygrywają ze stałymi prognozami, a z korektą wygrywają; 94-95% zysku daje korekta, a nie zmienianie wag; z główną wersją cech, „client”, nie wykazano, że zmienianie wag było potrzebne, a z wersją „economy” było, ale zysk jest mały; okres testowy nieużyty |
+| Jeden werdykt z 10 ziaren: czy zmienianie wag było potrzebne | [zaimplementowany i policzony](docs/METHOD.md#kiedy-zmienianie-wag-było-potrzebne) dla trzech zbiorów rzeczywistych |
+| Pozostałe dane rzeczywiste (BAF) | brak |
 | Wyniki końcowych eksperymentów | brak |
 
 Kolejne etapy opisuje [roadmapa](docs/ROADMAP.md).
@@ -42,7 +45,7 @@ Kolejne etapy opisuje [roadmapa](docs/ROADMAP.md).
 | dane syntetyczne | główny | gotowy; metody sprawdzone na ziarnach rozwojowych |
 | Elec2 | główny | gotowy; metody sprawdzone na okresie strojenia |
 | NBA | główny | gotowy; metody sprawdzone na okresie strojenia |
-| Bank Marketing | opcjonalny | nierozpoczęty |
+| Bank Marketing | opcjonalny | gotowy; metody sprawdzone na okresie strojenia |
 | BAF, z sześciu wariantów rozważane dwa: Base i V | opcjonalny | nierozpoczęty |
 
 Podziału na zbiory główne i opcjonalne nie potwierdziła jeszcze promotorka.
@@ -213,6 +216,9 @@ w głównym sprawdzeniu) i `chosen_again` (ustawienia modeli wybrane od nowa dla
 | `base_models.csv` | średni błąd i rozrzut modeli bazowych bez korekty |
 | `errors.csv` | błąd każdego ustawienia dla każdego ziarna |
 
+Obok nich, w folderze każdej wersji cech, są `verdict.csv` (jeden werdykt z 10 ziaren) i `batch_errors.csv` (błędy w paczkach, z których
+powstał).
+
 Dane, cechy, podział i wyniki omawia [osobny dokument](docs/ELEC2.md).
 
 ## Zbiór NBA
@@ -240,10 +246,36 @@ autokorelacją) oraz:
 | `block_lengths.csv`, `change_needed_blocks.csv` | przedziały dla innych długości bloków |
 | `synthetic_settings.csv`, `synthetic_excess.csv` | ustawienia z danych syntetycznych i ich strata |
 | `absences_*.csv` | analizy absencji |
-| `seeds/` | tabele dla 10 ziaren, takie jak w `results/elec2_seeds/` |
+| `seeds/` | tabele dla 10 ziaren, takie jak w `results/elec2_seeds/`, razem z `verdict.csv` |
 | `forecasts/` | prognozy modeli bazowych dla każdego ziarna |
 
 Dane, cechy, podział i wyniki omawia [osobny dokument](docs/NBA.md).
+
+## Zbiór Bank Marketing
+
+Pobierz plik `bank-additional-full.csv` ze [strony UCI](https://doi.org/10.24432/C5K306) i zapisz go jako
+`data/bank/bank-additional-full.csv`. Potem uruchom:
+
+```powershell
+.venv\Scripts\python -m adaptive_fusion.bank_data
+.venv\Scripts\python -m adaptive_fusion.bank_check
+```
+
+Pierwsze polecenie sprawdza, czy plik jest poprawny. Drugie porównuje metody na okresie strojenia dla obu wersji cech, „client”
+i „economy”, i dla 10 ziaren modeli bazowych. Potrzebuje tabel z `comparison_check`. Na komputerze z 12 wątkami trwa około
+14 minut. Z opcją `--seeds 1` liczy tylko główne ziarno, w około półtorej minuty. Okresu testowego używa tylko do kontroli danych.
+
+W `results/bank/client/` i `results/bank/economy/` zapisuje cztery wykresy (błędy, wagi, parametry korekty oraz korekta i wagi razem)
+i te same tabele co dla NBA, bez absencji. Dodatkowe tabele:
+
+| Plik | Zawartość |
+|---|---|
+| `correction_and_weights.csv` | błąd równych wag, stałych wag i stałego kroku, z korektą i bez niej |
+| `correction_and_weights_gains.csv` | ile daje korekta, a ile zmienianie wag |
+| `large_batches.csv` | udział największych paczek i liczba paczek wygranych przez stały krok |
+| `batch_means.csv` | tabela główna ze zwykłą średnią po paczkach obok średniej ważonej liczbą rozmów |
+
+Dane, cechy, podział i wyniki omawia [osobny dokument](docs/BANK.md).
 
 ## Przykład użycia
 
@@ -305,17 +337,22 @@ print(round(brier_score(result.corrected, stream.y), 4))  # 0.16
 | `src/adaptive_fusion/elec2_features.py` | Elec2: cechy i prognozy z poprzedniej etykiety |
 | `src/adaptive_fusion/elec2_check.py` | Elec2: porównanie metod na okresie strojenia |
 | `src/adaptive_fusion/elec2_figures.py` | Elec2: wykres udziału UP |
-| `src/adaptive_fusion/elec2_seed_check.py` | Elec2: zależność wyników od ziarna modeli bazowych |
+| `src/adaptive_fusion/elec2_seed_check.py` | Elec2: zależność wyników od ziarna modeli bazowych; wspólny werdykt z 10 ziaren dla wszystkich zbiorów rzeczywistych |
 | `src/adaptive_fusion/nba_data.py` | NBA: pobieranie, kontrola danych, paczki, okresy, wczytywanie |
 | `src/adaptive_fusion/nba_features.py` | NBA: cechy |
 | `src/adaptive_fusion/nba_absences.py` | NBA: indeks absencji i jego analiza |
 | `src/adaptive_fusion/nba_check.py` | NBA: porównanie metod na okresie strojenia, dla 10 ziaren |
 | `src/adaptive_fusion/nba_figures.py` | NBA: wykres absencji |
+| `src/adaptive_fusion/bank_data.py` | Bank Marketing: kontrola danych, odtworzenie dat, paczki, okresy, wczytywanie |
+| `src/adaptive_fusion/bank_features.py` | Bank Marketing: cechy |
+| `src/adaptive_fusion/bank_check.py` | Bank Marketing: porównanie metod na okresie strojenia, dla 10 ziaren |
+| `src/adaptive_fusion/bank_figures.py` | Bank Marketing: wykres korekty i wag |
 | `config/default.toml` | domyślne ustawienia eksperymentu |
 | `tests/` | testy |
 | `docs/METHOD.md` | opis metody, danych syntetycznych, modeli bazowych, prostej fuzji, metod porównawczych i zasad strojenia, wersja robocza |
 | `docs/ELEC2.md` | opis zbioru Elec2, cech, podziału i wyników na okresie strojenia |
 | `docs/NBA.md` | opis zbioru NBA, cech, podziału, wyników na okresie strojenia i absencji |
+| `docs/BANK.md` | opis zbioru Bank Marketing, cech, podziału i wyników na okresie strojenia |
 | `docs/ROADMAP.md` | etapy projektu |
 | `pyproject.toml` | wersja Pythona, zależności i ustawienia narzędzi |
 

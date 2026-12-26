@@ -245,8 +245,8 @@ jest prawie zerowy (0,000012).
 - **Od zasady „lepszy bilans”: nie widać tego.** Trafność jest większa tylko o 0,1-0,4 punktu procentowego, a przedziały zawierają
   zero. Modele dają jednak prawdopodobieństwo, a ta zasada tylko nazwę zwycięzcy.
 
-**2. Czy zmienianie wag było potrzebne? Nie.** [Zasada](METHOD.md#kiedy-zmienianie-wag-było-potrzebne) wymaga, żeby stały krok był
-wyraźnie lepszy i od stałych zoptymalizowanych wag, i od równych wag. Dla głównego ziarna nie jest spełniony żaden warunek.
+**2. Czy zmienianie wag było potrzebne? Nie wykazano tego.** [Zasada](METHOD.md#kiedy-zmienianie-wag-było-potrzebne) wymaga, żeby stały
+krok był wyraźnie lepszy i od stałych zoptymalizowanych wag, i od równych wag. Dla głównego ziarna nie jest spełniony żaden warunek.
 Różnice to błąd najlepszego stałego kroku minus błąd drugiej metody, x 1000:
 
 | Porównanie | Bloki po 5 | Bloki po 3 | Bloki po 10 |
@@ -254,8 +254,19 @@ Różnice to błąd najlepszego stałego kroku minus błąd drugiej metody, x 10
 | ze stałymi zoptymalizowanymi wagami | -0,15 [-0,55; 0,24] | -0,15 [-0,55; 0,23] | -0,15 [-0,40; 0,21] |
 | z równymi wagami | -0,01 [-0,13; 0,14] | -0,01 [-0,13; 0,13] | -0,01 [-0,11; 0,11] |
 
-**Nowa zasada daje „nie” w 10 z 10 ziaren.** Zaostrzono ją po obejrzeniu tych wyników, ale przed użyciem sezonów testowych.
-Starsza, bez porównania z równymi wagami, zależała od ziarna:
+**Jeden werdykt z 10 ziaren** (najlepszy stały krok wybrany od nowa dla każdego ziarna, wspólny przedział, bloki po 5):
+
+| Porównanie | Różnica x 1000 | Czy wyraźna |
+|---|---|---|
+| ze stałymi zoptymalizowanymi wagami | -0,52 [-0,80; -0,11] | tak |
+| z równymi wagami | -0,19 [-0,44; 0,16] | nie |
+
+- **Nowa zasada: nie wykazano, że zmienianie wag było potrzebne.** Starsza zasada daje dla tego samego przedziału „tak”, bo nie wymaga
+  porównania z równymi wagami.
+- Tak samo jest przy blokach po 3 i po 10 oraz przy zwykłej średniej po paczkach.
+
+**Osobno liczone ziarna też nie dają „tak” według nowej zasady, w 10 z 10 przypadków.** Zaostrzono ją po obejrzeniu
+tych wyników, ale przed użyciem sezonów testowych. Starsza, bez porównania z równymi wagami, zależała od ziarna:
 
 | Liczba ziaren z odpowiedzią „tak” | Nowa zasada | Starsza zasada |
 |---|---|---|

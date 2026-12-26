@@ -334,11 +334,12 @@ metody, x 1000:
 
 | Wersja | Stały krok | Stałe zoptymalizowane wagi | Różnica | Równe wagi | Różnica | Nowa zasada | Starsza zasada |
 |---|---|---|---|---|---|---|---|
-| „relative” | 0,0975 | 0,0974 | 0,07 [-0,16; 0,33] | 0,0989 | -1,42 [-1,89; -1,04] | **nie** | nie |
+| „relative” | 0,0975 | 0,0974 | 0,07 [-0,16; 0,33] | 0,0989 | -1,42 [-1,89; -1,04] | nie wykazano | nie wykazano |
 | „levels” | 0,1306 | 0,1335 | -2,98 [-4,02; -2,06] | 0,1486 | -18,04 [-29,25; -11,42] | **tak** | tak |
 
 Starsza zasada nie wymagała porównania z równymi wagami. Zaostrzono ją po obejrzeniu wyników NBA, ale przed użyciem danych testowych.
-Na Elec2 obie dają te same odpowiedzi.
+Na Elec2 obie dają te same odpowiedzi. Tabela dotyczy ziarna 42, a wspólny werdykt z 10 ziaren, taki sam, jest
+[niżej](#odporność-na-ziarno-modeli-bazowych).
 
 - **„relative”.** Najlepszy stały krok prawie nie porusza wagami (ruch 0,31), a QP-Bayes i BOA wybrały brak zmian najlepszych
   wag ($r = 0$) i brak zapominania ($\xi = 0$). Dla prawie wszystkich metod fuzji przedział różnicy względem stałego kroku
@@ -436,9 +437,20 @@ zasada](METHOD.md#kiedy-zmienianie-wag-było-potrzebne) dają w każdym ziarnie 
 Wyjątek to ziarno 44 na „levels”: przewaga stałego kroku nad stałymi zoptymalizowanymi wagami wynosi tam 0,80 tysięcznych, a jej
 przedział zawiera zero.
 
+**Jeden werdykt z 10 ziaren.** Według [zasady](METHOD.md#kiedy-zmienianie-wag-było-potrzebne) decyduje wspólny przedział. Ustawienia modeli
+i najlepszy stały krok są wybrane od nowa dla każdego ziarna. Różnice x 1000, bloki po 10 paczek:
+
+| Wersja | Ze stałymi zoptymalizowanymi wagami | Z równymi wagami | Nowa zasada | Starsza zasada |
+|---|---|---|---|---|
+| „relative” | 0,01 [-0,06; 0,10] | -2,32 [-3,11; -1,69] | nie wykazano, że zmienianie wag było potrzebne | nie wykazano |
+| „levels” | -3,45 [-5,38; -2,16] | -18,69 [-30,29; -11,89] | **tak** | tak |
+
+Zysk na „levels” jest dużo większy od $\delta$ (0,45 tysięcznych), więc nie jest pomijalny. „Tak” nie mówi jednak, skąd jest zysk:
+[większa jego część](#odpowiedzi) to lepsza mieszanka na starcie.
+
 **Co z tego wynika:**
 
-- **Główna odpowiedź się trzyma.** Na „relative” zmienianie wag nie było potrzebne, na „levels” było.
+- **Główna odpowiedź się trzyma.** Na „relative” nie wykazano, że zmienianie wag było potrzebne, na „levels” było.
 - **Wielkość przewagi na „levels” jest niepewna.** Stały krok jest lepszy od stałych zoptymalizowanych wag o 1,4-4,2 tysięcznych
   w wariancie A i o 0,8-6,2 w wariancie B.
 - **Przewaga stackingu na „relative” nie jest odporna.** W wariancie A jest lepszy w 10 z 10 ziaren, ale w wariancie B tylko

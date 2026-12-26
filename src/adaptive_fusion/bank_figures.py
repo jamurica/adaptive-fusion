@@ -43,7 +43,9 @@ def save_correction_figure(
             markersize=4,
             label=name,
         )
-    top.set_ylim(0, 1.12 * max(float(values.max()) for values in shares.values()))
+    top_value = max(float(values.max()) for values in shares.values())
+    # Room for the names of the months below the lines.
+    top.set_ylim(-0.1 * top_value, 1.12 * top_value)
     top.set_ylabel("średnia w paczce", color=MUTED)
     for column, (label, color, style, marker) in enumerate(MODEL_LINES[:-1]):
         bottom.plot(
@@ -58,7 +60,7 @@ def save_correction_figure(
             markevery=(2 * column, 8),
             label=label,
         )
-    bottom.set_ylim(-0.13, 1.06)  # room for the names of the months below the lines
+    bottom.set_ylim(-0.13, 1.06)
     bottom.set_ylabel("waga", color=MUTED)
     finish_axis(top, "Udział odpowiedzi „tak” i średnia prognoza równych wag", settings)
     finish_axis(bottom, f"Wagi: {weights_title}, z korektą", settings)
