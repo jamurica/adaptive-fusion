@@ -89,7 +89,7 @@ def _draw_errors(errors: dict[str, np.ndarray], sizes: np.ndarray, settings) -> 
     axis.set_xlim(settings.tuning_batch - 1, settings.test_batch)
     axis.set_ylabel("Brier Score", color=MUTED)
     title = f"Średnia w blokach po {block} paczek, z korektą (mniej znaczy lepiej)"
-    _finish(axis, title, settings)
+    finish_axis(axis, title, settings)
     figure.legend(loc="outside lower center", ncols=2, frameon=False)
     return figure
 
@@ -117,7 +117,7 @@ def _draw_weights(weights: dict[str, np.ndarray], settings) -> Figure:
         axis.set_xlim(settings.tuning_batch - 1, settings.test_batch)
         axis.set_ylim(with_margin(0.0, 1.0))
         axis.set_ylabel("waga", color=MUTED)
-        _finish(axis, name, settings)
+        finish_axis(axis, name, settings)
     for axis in axes[:-1]:
         axis.set_xlabel("")
     handles, labels = axes[0].get_legend_handles_labels()
@@ -151,14 +151,14 @@ def _draw_parameters(parameters: dict[str, np.ndarray], settings) -> Figure:
         axis.margins(y=0.12)  # room for the word above the lines
         axis.set_xlim(settings.tuning_batch - 1, settings.test_batch)
         axis.set_ylabel(label, color=MUTED)
-        _finish(axis, title, settings)
+        finish_axis(axis, title, settings)
     axes[0].set_xlabel("")
     handles, labels = axes[0].get_legend_handles_labels()
     figure.legend(handles, labels, loc="outside lower center", ncols=2, frameon=False)
     return figure
 
 
-def _finish(axis, title: str, settings) -> None:
+def finish_axis(axis, title: str, settings) -> None:
     axis.set_title(title, loc="left", color=INK, fontsize=11)
     axis.set_xlabel(settings.batch_label, color=MUTED)
     start, end = settings.tuning_batch - 1, settings.first_scored_batch - 0.5
