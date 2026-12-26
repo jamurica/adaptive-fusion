@@ -57,7 +57,11 @@ from adaptive_fusion.fusion_check import (
 from adaptive_fusion.metrics import accuracy, brier_score, log_loss, weight_variation
 from adaptive_fusion.prequential import run
 from adaptive_fusion.real_figures import save_real_figures
-from adaptive_fusion.reference_methods import FixedOptimisedWeights, SingleModel
+from adaptive_fusion.reference_methods import (
+    FixedOptimisedWeights,
+    FrozenAfterWarmup,
+    SingleModel,
+)
 from adaptive_fusion.setting_choice import Choice, choose, synthetic_choices
 from adaptive_fusion.split import Periods
 from adaptive_fusion.stream import Stream, batch_slices
@@ -245,6 +249,28 @@ def _run_method(pair: tuple[WeightingMethod, Correction], stream: Stream, config
     return MethodRun(result.corrected, weights, parameters, method.converged)
 
 
+def recent_class_share(
+    stream: Stream, training_share: float, config: Config, window: int
+) -> np.ndarray:
+    """Forecast every batch with the share of class 1 in the last batches with known labels.
+
+    No model is used. window is the number of these batches, and every row in them counts once.
+    Like the correction, the forecast learns only from the Stream. Before the first labels arrive it
+    is training_share, the share of class 1 in the training period.
+    """
+    if window < 1:
+        raise ValueError(f"window must be at least 1, got {window}")
+    batches = batch_slices(stream, config.batch_size)
+    forecast = np.empty(len(stream.y))
+    for t, rows in enumerate(batches):
+        # Before batch t is predicted, the labels of batches up to t - 1 - label_delay are known.
+        end = max(0, t - config.label_delay)
+        known = batches[max(0, end - window) : end]
+        labels = stream.y[known[0].start : known[-1].stop] if known else None
+        forecast[rows] = training_share if labels is None else labels.mean()
+    return forecast
+
+
 def used_parameters(
     fitted: list[tuple[float, float]], n_batches: int, label_delay: int
 ) -> np.ndarray:
@@ -425,8 +451,30 @@ class RealResult:
 
     def batch_errors(self, key: Key) -> np.ndarray:
         """Return the Brier Score of every batch of the tuning period."""
-        errors = (self.runs[key].forecast - self.base.stream.y) ** 2
+        return self.forecast_errors(self.runs[key].forecast)
+
+    def forecast_errors(self, p: np.ndarray) -> np.ndarray:
+        """The same for any forecast of the whole tuning period."""
+        errors = (p - self.base.stream.y) ** 2
         return np.array([errors[rows].mean() for rows in self.batches])
+
+    @cached_property
+    def recent_share(self) -> np.ndarray:
+        """The forecast of recent_class_share. It remembers as many batches as the correction."""
+        # The first forecast of class_share is the share of class 1 in the training period.
+        start, window = float(self.base.class_share[0]), self.settings.fusion.correction_window
+        return recent_class_share(self.base.stream, start, self.settings.config, window)
+
+    @cached_property
+    def frozen_step(self) -> MethodRun:
+        """The most accurate constant step with its weights frozen after the warm-up.
+
+        It only describes the result and has no influence on any choice.
+        """
+        settings = self.settings
+        method = FrozenAfterWarmup(ConstantStep(*self.step.method), settings.n_warmup)
+        correction = PlattCorrection(settings.fusion.correction_window)
+        return _run_method((method, correction), self.base.stream, settings.config)
 
     def movement(self, key: Key) -> float:
         weights = self.runs[key].weights

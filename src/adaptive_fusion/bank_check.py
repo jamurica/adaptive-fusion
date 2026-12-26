@@ -415,6 +415,43 @@ def gain_rows(check: SeedCheck) -> list[list]:
     return rows
 
 
+CORRECTION, CHOICE, CHANGE = "korekta", "dobór wag", "zmienianie wag"
+
+
+def order_rows(check: SeedCheck) -> list[list]:
+    """Divide the whole gain into three parts, in both orders. Plus is better.
+
+    The whole gain goes from equal weights without the correction to the best constant step with it.
+    The parts of one order add up to it. Choosing the weights means fixed optimised weights in place
+    of equal ones, and changing them means the constant step in place of fixed optimised weights.
+    """
+    equal, fixed = (
+        {how: always(Key(how, name)) for how in (WITHOUT, WITH)} for name in (EQUAL, FIXED)
+    )
+    step = {WITHOUT: best_step_without, WITH: best_step}
+    orders = {
+        "najpierw korekta": (
+            (CORRECTION, equal[WITHOUT], equal[WITH]),
+            (CHOICE, equal[WITH], fixed[WITH]),
+            (CHANGE, fixed[WITH], step[WITH]),
+        ),
+        "najpierw wagi": (
+            (CHOICE, equal[WITHOUT], fixed[WITHOUT]),
+            (CHANGE, fixed[WITHOUT], step[WITHOUT]),
+            (CORRECTION, step[WITHOUT], step[WITH]),
+        ),
+    }
+    rows = []
+    for text, seeds in SEED_CHOICES:
+        whole = check.pooled(equal[WITHOUT], step[WITH], seeds=seeds)
+        for order, parts in orders.items():
+            for name, before, after in parts:
+                gain = check.pooled(before, after, seeds=seeds)
+                rows.append([order, name, text, *gain, 100 * gain.value / whole.value])
+            rows.append([order, "razem", text, *whole, 100.0])
+    return rows
+
+
 @dataclass(frozen=True)
 class LargeBatches:
     """How much of the result comes from a few large batches."""
@@ -477,6 +514,10 @@ def bank_tables(check: SeedCheck) -> dict[str, tuple[list, list]]:
             ["źródło zysku", "ziarna", "tyle samo ważą", "zysk", *INTERVAL_ENDS, "wyraźny"],
             gain_rows(check),
         ),
+        "correction_orders.csv": (
+            ["kolejność", "część zysku", "ziarna", "zysk", *INTERVAL_ENDS, "procent całego zysku"],
+            order_rows(check),
+        ),
         "large_batches.csv": (
             ["wielkość", "wartość"],
             [
@@ -527,6 +568,10 @@ def bank_summary(check: SeedCheck) -> str:
         if weighted[1] in names:
             seeds = names[weighted[1]]
             lines.append(f"  {weighted[0]} ({seeds}): {texts[0]}, po paczkach {texts[1]}")
+    for order, part, seeds, *gain, percent in order_rows(check):
+        if seeds in names:
+            text = f"{estimate_text(Estimate(*gain), 2, 1000)}, {number_text(percent, 0)}%"
+            lines.append(f"  {order}: {part:<15}{names[seeds]:<17} {text}")
     large = large_batches(check)
     share = number_text(100 * large.share, 1)
     lines.append(

@@ -19,6 +19,7 @@ from adaptive_fusion.bank_check import (
     data_settings,
     gain_rows,
     large_batches,
+    order_rows,
     prepare,
     run_base_models,
     run_seeds,
@@ -251,6 +252,29 @@ def test_gains_are_differences_of_the_table_and_agree_with_the_answer(check):
     for name, value in ((FIXED, verdict.from_fixed), (EQUAL, verdict.from_equal)):
         found = gains[f"zmienianie wag z korektą, względem: {name}", "wszystkie", "rozmowy"]
         assert (-found.high, -found.low) == pytest.approx((value.low, value.high))
+
+
+def test_both_orders_add_up_to_the_whole_gain(check):
+    table = {(row[0], row[1]): (row[2], row[5]) for row in correction_table(check)}
+    step = f"najlepszy {STEP}"
+    rows = {tuple(row[:3]): row[3:] for row in order_rows(check)}
+    assert len(rows) == 2 * 2 * 4
+    for seeds in ("wszystkie", "tylko główne"):
+        whole = table[EQUAL, seeds][0] - table[step, seeds][1]
+        for order in ("najpierw korekta", "najpierw wagi"):
+            parts = [rows[order, n, seeds] for n in ("korekta", "dobór wag", "zmienianie wag")]
+            assert sum(part[0] for part in parts) == pytest.approx(whole)
+            assert sum(part[3] for part in parts) == pytest.approx(100)
+            assert rows[order, "razem", seeds][0] == pytest.approx(whole)
+        # Correction, choice and change, each before or after the correction.
+        expected = {
+            ("najpierw korekta", "dobór wag"): table[EQUAL, seeds][1] - table[FIXED, seeds][1],
+            ("najpierw wagi", "dobór wag"): table[EQUAL, seeds][0] - table[FIXED, seeds][0],
+            ("najpierw wagi", "zmienianie wag"): table[FIXED, seeds][0] - table[step, seeds][0],
+            ("najpierw wagi", "korekta"): table[step, seeds][0] - table[step, seeds][1],
+        }
+        for (order, part), value in expected.items():
+            assert rows[order, part, seeds][0] == pytest.approx(value)
 
 
 def test_large_batches_by_a_direct_calculation(check, data, settings):

@@ -55,6 +55,33 @@ class FixedOptimisedWeights(WeightingMethod):
         return minimise_on_simplex(E.T @ E / len(E))
 
 
+class FrozenAfterWarmup(WeightingMethod):
+    """Another method whose weights stop after the labels of the first n_batches batches.
+
+    The correction is fitted by the evaluation loop, so it still learns after every batch. This
+    shows how much of a gain comes from the later changes and how much from the better start.
+    """
+
+    def __init__(self, method: WeightingMethod, n_batches: int):
+        if n_batches < 1:
+            raise ValueError(f"n_batches must be at least 1, got {n_batches}")
+        self.method = method
+        self.n_batches = n_batches
+
+    def combine(self, P: np.ndarray, weights: np.ndarray) -> np.ndarray:
+        return self.method.combine(P, weights)
+
+    def start(self, n_models: int) -> np.ndarray:
+        return self.method.start(n_models)
+
+    def update(
+        self, previous_weights: np.ndarray, history: History, correction: Correction
+    ) -> np.ndarray:
+        if history.newest_revealed >= self.n_batches:
+            return previous_weights
+        return self.method.update(previous_weights, history, correction)
+
+
 def past_class_share(stream: Stream, training_labels: np.ndarray, config: Config) -> np.ndarray:
     """Forecast every batch with the share of class 1 among all labels known at that moment.
 

@@ -169,10 +169,17 @@ class SeedCheck:
         first and second choose a method in the result of one seed, so the best constant step may
         differ between the seeds. With by_batch every batch counts the same, and not every row.
         """
-        settings, results = self.main.settings, self.results[seeds]
+        results = self.results[seeds]
         values = np.array([result.batch_errors(first(result)) for result in results])
         if second is not None:
             values = values - [result.batch_errors(second(result)) for result in results]
+        return self.interval_of(values, block, by_batch)
+
+    def interval_of(
+        self, values: np.ndarray, block: int | None = None, by_batch: bool = False
+    ) -> Estimate:
+        """Return the mean of values with the common interval: one row per seed, all batches."""
+        settings = self.main.settings
         return seed_bootstrap(
             values[:, settings.scored],
             block or settings.bootstrap_block,
@@ -346,6 +353,89 @@ def excess_rows(check: SeedCheck) -> list[list]:
     return rows
 
 
+class Comparison(NamedTuple):
+    """One error minus another one, for all seeds together and for every seed alone."""
+
+    name: str
+    all_seeds: Estimate
+    main_seed: Estimate
+    n_better: int  # seeds in which the first error is clearly smaller
+    n_seeds: int
+
+
+def compare_errors(
+    check: SeedCheck,
+    name: str,
+    first: Callable[[RealResult], np.ndarray],
+    second: Callable[[RealResult], np.ndarray],
+) -> Comparison:
+    """first and second return the errors of every tuning batch for the result of one seed."""
+    values = np.array([first(result) - second(result) for result in check.results])
+    alone = [check.interval_of(row[None]) for row in values]
+    n_better = sum(clearly_better(estimate) for estimate in alone)
+    return Comparison(name, check.interval_of(values), alone[0], n_better, len(alone))
+
+
+def step_errors(result: RealResult) -> np.ndarray:
+    return result.batch_errors(result.step)
+
+
+def frozen_errors(result: RealResult) -> np.ndarray:
+    return result.forecast_errors(result.frozen_step.forecast)
+
+
+def recent_share_errors(result: RealResult) -> np.ndarray:
+    return result.forecast_errors(result.recent_share)
+
+
+def errors_of(key: Key) -> Callable[[RealResult], np.ndarray]:
+    return lambda result: result.batch_errors(key)
+
+
+def recent_share_comparisons(check: SeedCheck) -> list[Comparison]:
+    """Compare methods with the correction with the recent share of class 1, which has no model."""
+    methods = {name: errors_of(Key(WITH, name)) for name in (*SHORT_NAMES, EQUAL)}
+    methods["najlepszy stały krok"] = step_errors
+    return [
+        compare_errors(check, name, errors, recent_share_errors) for name, errors in methods.items()
+    ]
+
+
+def frozen_comparisons(check: SeedCheck) -> list[Comparison]:
+    """Divide the gain of the constant step into the later changes and the better start.
+
+    Every seed keeps its own setting of the constant step, chosen when the weights could change.
+    """
+    fixed, equal = (errors_of(Key(WITH, name)) for name in (FIXED, EQUAL))
+    return [
+        compare_errors(check, "zwykły minus zatrzymany", step_errors, frozen_errors),
+        compare_errors(check, f"zatrzymany minus {FIXED}", frozen_errors, fixed),
+        compare_errors(check, f"zatrzymany minus {EQUAL}", frozen_errors, equal),
+    ]
+
+
+def comparison_table(comparisons: list[Comparison], name: str) -> tuple[list, list]:
+    ends = ["przybliżony przedział 95%, od", "przybliżony przedział 95%, do"]
+    header = [name, "różnica, wszystkie ziarna", *ends]
+    header += ["różnica, główne ziarno", *(f"główne ziarno: {end}" for end in ends)]
+    header += ["ziarna z wyraźnie mniejszym błędem", "liczba ziaren"]
+    rows = [[c.name, *c.all_seeds, *c.main_seed, c.n_better, c.n_seeds] for c in comparisons]
+    return header, rows
+
+
+def level_rows(check: SeedCheck) -> list[list]:
+    """Return the Brier Score of the forecasts that are not in the other tables."""
+    rows = []
+    for name, errors in (
+        ("udział klasy 1 w ostatnich paczkach", recent_share_errors),
+        ("najlepszy stały krok", step_errors),
+        ("najlepszy stały krok zatrzymany po rozgrzewce", frozen_errors),
+    ):
+        values = np.array([errors(result) for result in check.results])
+        rows.append([name, *check.interval_of(values), check.interval_of(values[:1]).value])
+    return rows
+
+
 def verdict_rows(check: SeedCheck, blocks: Sequence[int]) -> list[list]:
     """Return the common answer first, and then the same with one thing changed at a time."""
     first, today = blocks[0], always(check.main.step)
@@ -396,6 +486,16 @@ def save_verdict(check: SeedCheck, output_dir: Path, blocks: Sequence[int]) -> l
             + [f"{n}{how}" for n in (FIXED, EQUAL) for how in ("", " bez korekty")],
             batch_error_rows(check),
         ),
+        "recent_share.csv": comparison_table(
+            recent_share_comparisons(check), "metoda z korektą minus udział z ostatnich paczek"
+        ),
+        "frozen_step.csv": comparison_table(
+            frozen_comparisons(check), "stały krok z wagami zatrzymanymi po rozgrzewce"
+        ),
+        "extra_errors.csv": (
+            ["prognoza", "Brier Score, wszystkie ziarna", *ends, "Brier Score, główne ziarno"],
+            level_rows(check),
+        ),
     }
     return write_tables(tables, output_dir)
 
@@ -408,6 +508,18 @@ def verdict_summary(check: SeedCheck) -> str:
     for name, value in ((FIXED, verdict.from_fixed), (EQUAL, verdict.from_equal)):
         lines.append(f"  Stały krok minus {name}, x 1000: {estimate_text(value, 2, 1000)}")
     lines.append(f"  delta x 1000: {_number(1000 * verdict.delta, 2)}")
+    for name, value, low, high, main in level_rows(check):
+        lines.append(f"{name}: Brier {estimate_text(Estimate(value, low, high), 4)}")
+        lines[-1] += f", główne ziarno {_number(main, 4)}"
+    window = check.main.settings.fusion.correction_window
+    for title, comparisons in (
+        (f"Z korektą minus udział klasy 1 z ostatnich {window} paczek", recent_share_comparisons),
+        ("Stały krok zatrzymany po rozgrzewce (tylko opis)", frozen_comparisons),
+    ):
+        lines.append(f"{title}, x 1000:")
+        for c in comparisons(check):
+            text = f"{estimate_text(c.all_seeds, 2, 1000)}, wyraźnie mniej w {c.n_better} z {n}"
+            lines.append(f"  {c.name:<42}{text}")
     return "\n".join(lines)
 
 

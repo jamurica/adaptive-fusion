@@ -10,6 +10,7 @@ from adaptive_fusion.correction import NoCorrection, PlattCorrection
 from adaptive_fusion.dma import DynamicModelAveraging
 from adaptive_fusion.fusion import EqualWeights
 from adaptive_fusion.prequential import run
+from adaptive_fusion.real_check import recent_class_share
 from adaptive_fusion.reference_methods import past_class_share
 from adaptive_fusion.split import Periods
 from adaptive_fusion.stream import Stream, batch_slices, iter_batches
@@ -120,6 +121,28 @@ def test_dma_multiplies_the_likelihoods_of_all_rows_of_a_batch():
     products = [first[0] * 0.4, first[1] * 0.15]
     second = [(value / sum(products) + 0.0005) / 1.001 for value in products]
     np.testing.assert_allclose(weights[2], second, atol=1e-12)
+
+
+@pytest.mark.parametrize(
+    ("label_delay", "expected"),
+    [
+        # Ones in the batches: 1 of 2, 3 of 4, 0 of 1. The window holds two batches, so batch 2 is
+        # predicted with 4 of 6 and batch 3 with 3 of 5. A mean of batch means would give 0.625.
+        (0, [0.25, 1 / 2, 4 / 6, 3 / 5]),
+        (1, [0.25, 0.25, 1 / 2, 4 / 6]),
+        (3, [0.25] * 4),
+    ],
+)
+def test_recent_class_share_matches_hand_calculation(label_delay, expected):
+    stream = make(np.zeros((10, 1)), [1, 0, 1, 1, 1, 0, 0, 1, 0, 0], (2, 4, 1, 3))
+    config = Config(seed=0, batch_size=1, label_delay=label_delay)
+    found = recent_class_share(stream, 0.25, config, window=2)
+    np.testing.assert_allclose(found, np.repeat(expected, [2, 4, 1, 3]))
+
+
+def test_recent_class_share_needs_a_window():
+    with pytest.raises(ValueError, match="window must be at least 1"):
+        recent_class_share(make([[0.5]], [1], (1,)), 0.5, CONFIG, window=0)
 
 
 def test_past_class_share_counts_every_row_once():

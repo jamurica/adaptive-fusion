@@ -24,7 +24,12 @@ from adaptive_fusion.fusion import EqualWeights
 from adaptive_fusion.loss_weighting import LossWeighting
 from adaptive_fusion.prequential import RunResult, run
 from adaptive_fusion.qp_bayes import QPBayes
-from adaptive_fusion.reference_methods import FixedOptimisedWeights, past_class_share
+from adaptive_fusion.real_check import recent_class_share
+from adaptive_fusion.reference_methods import (
+    FixedOptimisedWeights,
+    FrozenAfterWarmup,
+    past_class_share,
+)
 from adaptive_fusion.stacking import Stacking
 from adaptive_fusion.stream import batch_slices
 
@@ -37,6 +42,7 @@ LABEL_DEPENDENT_SETUPS = [
     (partial(ConstantStep, 2, 0.2, see_correction=False), partial(PlattCorrection, window=3)),
     # The weights react only once, but the correction reacts after every batch of labels.
     (partial(FixedOptimisedWeights, n_tuning_batches=4), partial(PlattCorrection, window=3)),
+    (partial(FrozenAfterWarmup, ConstantStep(2, 0.2), 4), partial(PlattCorrection, window=3)),
     (partial(Stacking, 4, "probability", 1), partial(PlattCorrection, window=3)),
     (partial(Stacking, 4, "logit", 1), partial(PlattCorrection, window=3)),
     (partial(LossWeighting, window=2, power=5), partial(PlattCorrection, window=3)),
@@ -138,6 +144,25 @@ def test_past_class_share_does_not_depend_on_unrevealed_labels(label_delay):
 def test_leakage_check_catches_a_class_share_that_ignores_the_delay():
     def without_delay(stream, method, correction, config):
         return run_past_class_share(stream, method, correction, replace(config, label_delay=0))
+
+    with pytest.raises(AssertionError, match="labels changed from batch 0"):
+        check_no_leakage(without_delay, None, None, make_config(2))
+
+
+def run_recent_class_share(stream, method, correction, config):
+    p = recent_class_share(stream, 0.3, config, window=3)
+    n_batches = len(batch_slices(stream, config.batch_size))
+    return RunResult(fused=p, corrected=p, weights=np.zeros((n_batches, 1)))
+
+
+@pytest.mark.parametrize("label_delay", [0, 2])
+def test_recent_class_share_does_not_depend_on_unrevealed_labels(label_delay):
+    check_no_leakage(run_recent_class_share, None, None, make_config(label_delay))
+
+
+def test_leakage_check_catches_a_recent_share_that_ignores_the_delay():
+    def without_delay(stream, method, correction, config):
+        return run_recent_class_share(stream, method, correction, replace(config, label_delay=0))
 
     with pytest.raises(AssertionError, match="labels changed from batch 0"):
         check_no_leakage(without_delay, None, None, make_config(2))

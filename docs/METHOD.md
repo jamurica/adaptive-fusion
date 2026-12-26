@@ -1440,6 +1440,31 @@ przedziałem z 10 ziaren. W nawiasie przy werdykcie jest liczba ziaren, które l
 Szczegóły i zastrzeżenia są w dokumentach [Elec2](ELEC2.md#odpowiedzi), [NBA](NBA.md#odpowiedzi)
 i [Bank Marketing](BANK.md#odpowiedzi).
 
+### Dodatki do opisu wyników na danych rzeczywistych
+
+**Status: zaimplementowane.** To tylko opis. **Zasada „czy zmienianie wag było potrzebne”, wybór ustawień i werdykty się nie zmieniają.**
+
+**Kiedy powstały.** Prognozę bez modelu i zatrzymany stały krok dodano **po obejrzeniu wyników strojenia Elec2, NBA i Bank
+Marketing, ale przed użyciem jakichkolwiek danych testowych**.
+
+**1. Prognoza bez modelu: udział klasy 1 w ostatnich 12 paczkach.** Pokazuje, ile daje samo śledzenie tego, jak często wypada klasa 1.
+Dla paczki $t$ i opóźnienia etykiet $k$:
+
+$$\hat p_t = \frac{\text{liczba jedynek w paczkach } t-k-12, \dots, t-k-1}{\text{liczba obserwacji w tych paczkach}}$$
+
+- Każda obserwacja liczy się tak samo, więc duża paczka waży więcej niż mała.
+- Okno ma 12 paczek, tak samo jak korekta. Tej liczby nie dobieramy.
+- Tak samo jak korekta, prognoza uczy się tylko na paczkach po okresie uczenia. Gdy znanych jest mniej niż 12 takich paczek, bierze wszystkie
+  znane, a gdy nie ma żadnej, podaje udział klasy 1 z okresu uczenia. W części ocenianej okno jest zawsze pełne.
+- Modele z korektą porównujemy z nią dla 10 ziaren. Podajemy, w ilu ziarnach są wyraźnie lepsze, i wspólny przedział.
+
+**2. Zatrzymany stały krok.** Pokazuje, ile zysku dają zmiany wag po rozgrzewce, a ile lepsza mieszanka na jej końcu. Wagi zmieniają się jak
+w zwykłym stałym kroku, aż poznamy etykiety ostatniej paczki rozgrzewki, a potem stoją. Korekta uczy się dalej po każdej paczce. Każde
+ziarno ma to samo ustawienie co zwykły stały krok. Podajemy różnicę: zwykły minus zatrzymany.
+
+Kod: `recent_class_share` i `frozen_step` w `real_check.py`, `FrozenAfterWarmup` w `reference_methods.py`, porównania w `elec2_seed_check.py`.
+Testy sprawdzają prognozę na ręcznie policzonym przykładzie z paczkami różnej wielkości oraz to, że żadna z obu metod nie widzi nieznanych etykiet.
+
 ### Progi sygnału D
 
 - **Dane syntetyczne:** jedno wspólne $\kappa_0$, czyli 95. percentyl statystyki KS z paczek 93-119 wszystkich

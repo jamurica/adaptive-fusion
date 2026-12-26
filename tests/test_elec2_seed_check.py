@@ -17,8 +17,11 @@ from adaptive_fusion.elec2_seed_check import (
     YES,
     SeedCheck,
     always,
+    compare_errors,
     compare_seeds,
+    frozen_comparisons,
     frozen_grids,
+    recent_share_comparisons,
     run_seeds,
     save_tables,
     save_verdict,
@@ -251,6 +254,46 @@ def test_the_answer_can_be_repeated_from_the_saved_errors(check, tmp_path):
     )
     assert main["czy zmienianie wag było potrzebne"] == verdict.text
     assert [row["długość bloku"] for row in tables["verdict.csv"]] == ["4", "4", "4", "4", "2"]
+
+
+def test_seeds_with_a_clearly_smaller_error_are_counted(check):
+    zeros, unsure = np.zeros(24), np.tile([1.0, -1.0], 12)
+    errors = dict(zip(map(id, check.results), (zeros - 1, zeros, unsure), strict=True))
+    found = compare_errors(check, "x", lambda result: errors[id(result)], lambda result: zeros)
+    assert (found.n_better, found.n_seeds) == (1, 3)
+    assert found.main_seed == pytest.approx((-1, -1, -1))
+    assert found.all_seeds.value == pytest.approx(-1 / 3)
+
+
+def test_methods_are_compared_with_the_recent_share(check):
+    result = check.main
+    y = result.base.stream.y.reshape(-1, DAY)
+    # The correction in these tests remembers 3 batches.
+    share = np.array([y[t - 3 : t].mean() for t in range(8, 24)])
+    expected = np.mean((share[:, None] - y[8:]) ** 2)
+    found = {c.name: c for c in recent_share_comparisons(check)}
+    assert list(found) == ["LR", "RF", "XGB", "MLP", EQUAL, "najlepszy stały krok"]
+    for name in ("RF", EQUAL):
+        assert found[name].main_seed.value == pytest.approx(
+            result.error(Key(WITH, name)) - expected
+        )
+    step = found["najlepszy stały krok"]
+    assert step.all_seeds.value == pytest.approx(
+        np.mean([r.error(r.step) for r in check.results]) - expected
+    )
+
+
+def test_frozen_step_divides_the_gain_of_the_constant_step(check):
+    result = check.main
+    usual, frozen = result.runs[result.step], result.frozen_step
+    np.testing.assert_array_equal(frozen.weights[:9], usual.weights[:9])
+    np.testing.assert_array_equal(frozen.weights[8:], [frozen.weights[8]] * 16)
+    later, start, start_equal = frozen_comparisons(check)
+    verdict = check.verdict()
+    total = later.all_seeds.value + start.all_seeds.value
+    assert total == pytest.approx(verdict.from_fixed.value)
+    total = later.all_seeds.value + start_equal.all_seeds.value
+    assert total == pytest.approx(verdict.from_equal.value)
 
 
 def test_plain_mean_over_batches_is_different_from_the_mean_over_rows(check):
